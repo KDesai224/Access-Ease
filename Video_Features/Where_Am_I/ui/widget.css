@@ -1,0 +1,228 @@
+/**
+ * widget.css
+ * Injected stylesheet for the "Where Am I?" extension widget.
+ * Uses a shadow-root-safe prefix (wai-) to avoid conflicts.
+ * Positioned as a floating overlay, unobtrusive when not in use.
+ */
+
+#whereami-widget {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 2147483640;
+  font-family: 'Syne', system-ui, sans-serif;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none; /* children re-enable as needed */
+}
+
+/* All direct children are interactive */
+#whereami-widget > * {
+  pointer-events: all;
+}
+
+/* ── Trigger button ── */
+.wai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  background: linear-gradient(135deg, #7c6af7, #9a8cf9);
+  border: none;
+  border-radius: 99px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(124, 106, 247, 0.45);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  white-space: nowrap;
+  align-self: flex-end;
+}
+.wai-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 22px rgba(124, 106, 247, 0.6);
+}
+.wai-btn:active {
+  transform: translateY(0);
+}
+
+/* ── Options panel ── */
+.wai-panel {
+  background: #15151a;
+  border: 1px solid #2a2a35;
+  border-radius: 14px;
+  padding: 14px;
+  animation: wai-slide-up 0.18s ease;
+}
+.wai-panel[aria-hidden="true"] {
+  display: none;
+}
+@keyframes wai-slide-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.wai-panel-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #7878a0;
+  margin-bottom: 8px;
+  font-family: 'DM Mono', monospace;
+}
+.wai-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.wai-opt {
+  padding: 8px 10px;
+  background: #1e1e26;
+  border: 1px solid #2a2a35;
+  border-radius: 8px;
+  color: #e8e8f0;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.1s, color 0.1s;
+  text-align: left;
+}
+.wai-opt:hover {
+  border-color: #7c6af7;
+  color: #7c6af7;
+}
+.wai-opt--special {
+  grid-column: 1 / -1;
+  color: #5cf0b4;
+  background: rgba(92, 240, 180, 0.06);
+  border-color: rgba(92, 240, 180, 0.2);
+}
+.wai-opt--special:hover {
+  border-color: #5cf0b4;
+  color: #5cf0b4;
+}
+
+/* ── Summary panel ── */
+.wai-summary {
+  background: #15151a;
+  border: 1px solid #2a2a35;
+  border-radius: 14px;
+  padding: 14px;
+  animation: wai-slide-up 0.2s ease;
+}
+.wai-summary[aria-hidden="true"] {
+  display: none;
+}
+.wai-summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.wai-summary-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #f7c56a;
+  background: rgba(247, 197, 106, 0.1);
+  border: 1px solid rgba(247, 197, 106, 0.2);
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-family: 'DM Mono', monospace;
+}
+.wai-close {
+  background: none;
+  border: none;
+  color: #7878a0;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 2px;
+  border-radius: 4px;
+  transition: color 0.1s;
+}
+.wai-close:hover { color: #e8e8f0; }
+
+.wai-summary-range {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.72rem;
+  color: #7878a0;
+  margin-bottom: 10px;
+}
+
+.wai-summary-body {
+  background: #1e1e26;
+  border: 1px solid #2a2a35;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 0.82rem;
+  color: #e8e8f0;
+  font-family: 'DM Mono', monospace;
+  line-height: 1.65;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wai-summary-body strong { color: #f7c56a; }
+.wai-bullet {
+  display: flex;
+  gap: 6px;
+}
+.wai-bullet::before {
+  content: '▸';
+  color: #7c6af7;
+  flex-shrink: 0;
+}
+.wai-reentry {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #2a2a35;
+  color: #5cf0b4;
+  font-size: 0.78rem;
+}
+.wai-error { color: #f76a6a; }
+.wai-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #2a2a35;
+  border-top-color: #7c6af7;
+  border-radius: 50%;
+  animation: wai-spin 0.65s linear infinite;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+@keyframes wai-spin { to { transform: rotate(360deg); } }
+
+.wai-summary-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.wai-action {
+  flex: 1;
+  padding: 7px 10px;
+  background: #1e1e26;
+  border: 1px solid #2a2a35;
+  border-radius: 8px;
+  color: #7878a0;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.1s, color 0.1s;
+}
+.wai-action:hover { border-color: #7c6af7; color: #7c6af7; }
+.wai-action--primary {
+  background: rgba(124, 106, 247, 0.1);
+  border-color: rgba(124, 106, 247, 0.3);
+  color: #7c6af7;
+}
+.wai-action--primary:hover { background: rgba(124, 106, 247, 0.2); }

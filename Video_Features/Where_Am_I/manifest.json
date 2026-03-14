@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Where Am I? — ADHD Video Focus",
+  "version": "1.0.0",
+  "description": "Quick catch-up summaries for any video — no rewind needed.",
+
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "adapters/videoAdapter.js",
+        "core/whereAmI.js",
+        "core/summaryProvider.js",
+        "ui/contentScript.js"
+      ],
+      "css": ["ui/widget.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
