@@ -369,6 +369,34 @@
   .file-tree .dir  { color: var(--accent2); }
   .file-tree .file { color: var(--accent3); }
   .file-tree .desc { color: var(--muted); font-size: .7rem; }
+
+  /* ── Quiz Overlay (Demo) ── */
+  #wai-quiz-overlay {
+    position: fixed; inset: 0;
+    background: rgba(13, 13, 16, 0.85); backdrop-filter: blur(6px);
+    z-index: 9999; display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  #wai-quiz-overlay.wai-active { opacity: 1; pointer-events: all; }
+  .wai-quiz-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); 
+    padding: 28px; width: 90%; max-width: 420px; text-align: center; color: var(--text);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6); transform: translateY(20px); transition: transform 0.2s ease;
+  }
+  #wai-quiz-overlay.wai-active .wai-quiz-card { transform: translateY(0); }
+  .wai-quiz-title { color: var(--accent2); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 700; margin-bottom: 16px; font-family: 'DM Mono', monospace;}
+  .wai-quiz-question { font-size: 1.15rem; font-weight: 700; margin-bottom: 24px; line-height: 1.4; }
+  .wai-quiz-options { display: flex; flex-direction: column; gap: 10px; }
+  .wai-quiz-opt { 
+    background: var(--surface2); border: 1px solid var(--border); padding: 12px; border-radius: var(--radius-sm); 
+    color: var(--text); font-weight: 600; cursor: pointer; transition: all 0.1s; font-size: 0.9rem; font-family: 'Syne', sans-serif;
+  }
+  .wai-quiz-opt:hover { border-color: var(--accent); background: rgba(124,106,247,0.1); color: var(--accent); }
+  .wai-quiz-feedback { margin-top: 16px; font-size: 0.85rem; font-family: 'DM Mono', monospace; min-height: 20px;}
+  .wai-quiz-feedback.correct { color: var(--accent3); }
+  .wai-quiz-feedback.wrong { color: var(--danger); }
+  .wai-quiz-actions { margin-top: 20px; display: none; gap: 10px; }
+  .wai-quiz-actions.show { display: flex; }
 </style>
 </head>
 <body>
@@ -441,6 +469,19 @@
       <div class="summary-actions">
         <button class="action-btn" id="resumeBtn">▶ Resume</button>
         <button class="action-btn primary" id="newSummaryBtn">↺ New window</button>
+      </div>
+    </div>
+
+    <div id="wai-quiz-overlay">
+      <div class="wai-quiz-card">
+        <div class="wai-quiz-title">◈ Focus Check ◈</div>
+        <div class="wai-quiz-question" id="wai-quiz-q"></div>
+        <div class="wai-quiz-options" id="wai-quiz-opts"></div>
+        <div class="wai-quiz-feedback" id="wai-quiz-feedback"></div>
+        <div class="wai-quiz-actions" id="wai-quiz-actions">
+          <button class="action-btn primary" id="wai-quiz-review">↺ Review Concept</button>
+          <button class="action-btn" id="wai-quiz-resume">▶ Skip & Resume</button>
+        </div>
       </div>
     </div>
 
@@ -691,6 +732,93 @@ document.getElementById('newSummaryBtn').addEventListener('click', () => {
 // Hide API notice if key is present
 if (window.ANTHROPIC_API_KEY) {
   document.getElementById('apiSetupNotice').style.display = 'none';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Quiz Demo Logic
+// ══════════════════════════════════════════════════════════════
+let currentVideoQuizzes = [
+  {
+    id: 'q1',
+    timestamp: 15, // Pops up at 0:15
+    question: "Focus Check: What was the first animal we saw?",
+    options: ["A Bird", "A Butterfly", "A Rabbit"],
+    correctIndex: 1, // Butterfly is correct
+    reviewTimestamp: 5, // Jump back to 0:05 if wrong
+    completed: false
+  },
+  {
+    id: 'q2',
+    timestamp: 45, // Pops up at 0:45
+    question: "Focus Check: Which animal was sleeping?",
+    options: ["Big Buck Bunny", "The Squirrel", "The Chinchilla"],
+    correctIndex: 0,
+    reviewTimestamp: 30, // Jump back to 0:30 if wrong
+    completed: false
+  }
+];
+
+let quizInterval = setInterval(() => {
+  if (video.paused) return;
+  
+  const currentTime = Math.floor(video.currentTime);
+  const quiz = currentVideoQuizzes.find(q => currentTime >= q.timestamp && !q.completed);
+  
+  if (quiz) triggerQuiz(quiz);
+}, 800);
+
+function triggerQuiz(quiz) {
+  quiz.completed = true;
+  video.pause(); // Hard pause
+
+  const overlay = document.getElementById('wai-quiz-overlay');
+  document.getElementById('wai-quiz-q').textContent = quiz.question;
+  
+  const optsContainer = document.getElementById('wai-quiz-opts');
+  optsContainer.innerHTML = ''; 
+
+  quiz.options.forEach((opt, index) => {
+    const btn = document.createElement('button');
+    btn.className = 'wai-quiz-opt';
+    btn.textContent = opt;
+    btn.onclick = () => handleQuizAnswer(index, quiz);
+    optsContainer.appendChild(btn);
+  });
+
+  document.getElementById('wai-quiz-feedback').className = 'wai-quiz-feedback';
+  document.getElementById('wai-quiz-feedback').textContent = '';
+  document.getElementById('wai-quiz-actions').classList.remove('show');
+
+  overlay.classList.add('wai-active');
+}
+
+function handleQuizAnswer(selectedIndex, quiz) {
+  const feedback = document.getElementById('wai-quiz-feedback');
+  const actions = document.getElementById('wai-quiz-actions');
+  const overlay = document.getElementById('wai-quiz-overlay');
+
+  if (selectedIndex === quiz.correctIndex) {
+    feedback.textContent = '✓ Correct! Great focus.';
+    feedback.className = 'wai-quiz-feedback correct';
+    setTimeout(() => {
+      overlay.classList.remove('wai-active');
+      video.play();
+    }, 1500);
+  } else {
+    feedback.textContent = '✗ Not quite. Need a quick refresher?';
+    feedback.className = 'wai-quiz-feedback wrong';
+    actions.classList.add('show');
+
+    document.getElementById('wai-quiz-review').onclick = () => {
+      overlay.classList.remove('wai-active');
+      video.currentTime = quiz.reviewTimestamp;
+      video.play();
+    };
+    document.getElementById('wai-quiz-resume').onclick = () => {
+      overlay.classList.remove('wai-active');
+      video.play();
+    };
+  }
 }
 </script>
 </body>

@@ -29,6 +29,31 @@
   let widget = null;
   let whereAmI = null;
   let provider = null;
+
+  // --- NEW QUIZ VARIABLES ---
+  let quizInterval = null;
+  
+  // In a real app, this would be fetched via an API based on adapter.getVideoInfo().videoId
+  let currentVideoQuizzes = [
+    {
+      id: 'q1',
+      timestamp: 30, // Triggers at 0:30
+      question: "What is the primary concept just introduced?",
+      options: ["Concept A", "Concept B", "Concept C"],
+      correctIndex: 1,
+      reviewTimestamp: 10, // Jumps back to 0:10 if they get it wrong
+      completed: false
+    },
+    {
+      id: 'q2',
+      timestamp: 120, // Triggers at 2:00
+      question: "How did the system process the data?",
+      options: ["Manually", "Automatically via API", "It crashed"],
+      correctIndex: 1,
+      reviewTimestamp: 95, // Jumps back to 1:35
+      completed: false
+    }
+  ];
  
   // ── 1. Initialise once a video is found ────────────────────────────────────
   function init() {
@@ -53,6 +78,19 @@
  
       injectWidget();
       wireEvents();
+
+      chrome.storage.local.get('claudeApiKey', ({ claudeApiKey }) => {
+      provider = ClaudeSummaryProvider.fromKey(claudeApiKey || '');
+ 
+      whereAmI = new WhereAmI(adapter, {
+        onSummaryReady: showSummary,
+        onError:        showError,
+      });
+ 
+      injectWidget();
+      wireEvents();
+      startQuizMonitor(adapter);
+    });
     });
   }
  
@@ -96,6 +134,19 @@
         <div class="wai-summary-actions">
           <button class="wai-action" id="wai-resume">▶ Resume</button>
           <button class="wai-action wai-action--primary" id="wai-new">↺ New window</button>
+        </div>
+      // ... existing widget HTML ...
+      
+      <div id="wai-quiz-overlay">
+        <div class="wai-quiz-card">
+          <div class="wai-quiz-title">◈ Focus Check ◈</div>
+          <div class="wai-quiz-question" id="wai-quiz-q">Question text?</div>
+          <div class="wai-quiz-options" id="wai-quiz-opts"></div>
+          <div class="wai-quiz-feedback" id="wai-quiz-feedback"></div>
+          <div class="wai-quiz-actions" id="wai-quiz-actions">
+            <button class="wai-action wai-action--primary" id="wai-quiz-review">↺ Review Concept</button>
+            <button class="wai-action" id="wai-quiz-resume">▶ Skip & Resume</button>
+          </div>
         </div>
       </div>`;
   }
@@ -190,6 +241,85 @@
         }
         return `<p>${withBold}</p>`;
       }).join('');
+  }
+
+  // ── NEW QUIZ LOGIC ─────────────────────────────────────────────────────────
+
+  function startQuizMonitor(adapter) {
+    if (quizInterval) clearInterval(quizInterval);
+    
+    quizInterval = setInterval(() => {
+      if (!adapter.isAvailable()) return;
+      
+      const info = adapter.getVideoInfo();
+      if (info.paused) return; // Don't trigger if they already paused it manually
+
+      const currentTime = Math.floor(info.currentTime);
+      const quiz = currentVideoQuizzes.find(q => q.timestamp === currentTime && !q.completed);
+
+      if (quiz) triggerQuiz(quiz, adapter);
+    }, 1000); // Poll once per second
+  }
+
+  function triggerQuiz(quiz, adapter) {
+    quiz.completed = true;
+    adapter.pause(); // Hard pause for ADHD focus
+
+    const overlay = document.getElementById('wai-quiz-overlay');
+    document.getElementById('wai-quiz-q').textContent = quiz.question;
+    
+    const optsContainer = document.getElementById('wai-quiz-opts');
+    optsContainer.innerHTML = ''; // Clear old options
+
+    // Populate answer buttons
+    quiz.options.forEach((opt, index) => {
+      const btn = document.createElement('button');
+      btn.className = 'wai-quiz-opt';
+      btn.textContent = opt;
+      btn.onclick = () => handleQuizAnswer(index, quiz, adapter);
+      optsContainer.appendChild(btn);
+    });
+
+    // Reset feedback UI
+    document.getElementById('wai-quiz-feedback').className = 'wai-quiz-feedback';
+    document.getElementById('wai-quiz-feedback').textContent = '';
+    document.getElementById('wai-quiz-actions').classList.remove('show');
+
+    overlay.classList.add('wai-active');
+  }
+
+  function handleQuizAnswer(selectedIndex, quiz, adapter) {
+    const feedback = document.getElementById('wai-quiz-feedback');
+    const actions = document.getElementById('wai-quiz-actions');
+
+    if (selectedIndex === quiz.correctIndex) {
+      // Correct Answer: Praise and auto-resume
+      feedback.textContent = '✓ Correct! Great focus.';
+      feedback.className = 'wai-quiz-feedback correct';
+      
+      setTimeout(() => {
+        document.getElementById('wai-quiz-overlay').classList.remove('wai-active');
+        adapter.play();
+      }, 1500);
+    } else {
+      // Wrong Answer: Show review options mapped to the specific timestamp
+      feedback.textContent = '✗ Not quite. Need a quick refresher?';
+      feedback.className = 'wai-quiz-feedback wrong';
+      actions.classList.add('show');
+
+      // Click "Review Concept" -> Jumps back to specific timestamp
+      document.getElementById('wai-quiz-review').onclick = () => {
+        document.getElementById('wai-quiz-overlay').classList.remove('wai-active');
+        adapter.seek(quiz.reviewTimestamp);
+        adapter.play();
+      };
+
+      // Click "Skip" -> Resumes normally
+      document.getElementById('wai-quiz-resume').onclick = () => {
+        document.getElementById('wai-quiz-overlay').classList.remove('wai-active');
+        adapter.play();
+      };
+    }
   }
  
   // ── 5. SPA navigation support (YouTube, etc.) ─────────────────────────────
