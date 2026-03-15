@@ -4,7 +4,7 @@
  * Uses a shadow-root-safe prefix (wai-) to avoid conflicts.
  * Positioned as a floating overlay, unobtrusive when not in use.
  */
-
+ 
 #whereami-widget {
   position: fixed;
   bottom: 24px;
@@ -17,12 +17,12 @@
   gap: 8px;
   pointer-events: none; /* children re-enable as needed */
 }
-
+ 
 /* All direct children are interactive */
 #whereami-widget > * {
   pointer-events: all;
 }
-
+ 
 /* ── Trigger button ── */
 .wai-btn {
   display: inline-flex;
@@ -49,7 +49,7 @@
 .wai-btn:active {
   transform: translateY(0);
 }
-
+ 
 /* ── Options panel ── */
 .wai-panel {
   background: #15151a;
@@ -106,7 +106,7 @@
   border-color: #5cf0b4;
   color: #5cf0b4;
 }
-
+ 
 /* ── Summary panel ── */
 .wai-summary {
   background: #15151a;
@@ -148,14 +148,21 @@
   transition: color 0.1s;
 }
 .wai-close:hover { color: #e8e8f0; }
-
+ 
 .wai-summary-range {
   font-family: 'DM Mono', monospace;
   font-size: 0.72rem;
   color: #7878a0;
+  margin-bottom: 4px;
+}
+ 
+.wai-transcript-status {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  color: #7878a0;
   margin-bottom: 10px;
 }
-
+ 
 .wai-summary-body {
   background: #1e1e26;
   border: 1px solid #2a2a35;
@@ -200,7 +207,7 @@
   vertical-align: middle;
 }
 @keyframes wai-spin { to { transform: rotate(360deg); } }
-
+ 
 .wai-summary-actions {
   display: flex;
   gap: 6px;
