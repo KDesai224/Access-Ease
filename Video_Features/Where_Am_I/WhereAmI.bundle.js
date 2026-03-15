@@ -99,26 +99,59 @@ class YouTubeTranscriptFetcher {
   static async fetchTranscript(videoId) {
     if (!videoId) return null;
     try {
-      const pageRes  = await fetch(`https://www.youtube.com/watch?v=${videoId}`, { credentials: 'omit' });
+      const pageRes  = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+        credentials: 'omit',
+        headers: { 'Accept-Language': 'en-US,en;q=0.9' },
+      });
       const pageHtml = await pageRes.text();
  
-      const captionMatch = pageHtml.match(/"captions":\s*(\{"playerCaptionsTracklistRenderer".*?\})\s*,\s*"videoDetails"/s);
-      if (!captionMatch) return null;
+      // Try multiple patterns — YouTube changes its page structure periodically
+      const patterns = [
+        /"captions":\s*(\{"playerCaptionsTracklistRenderer".*?\})\s*,\s*"videoDetails"/s,
+        /"playerCaptionsTracklistRenderer":\s*(\{.*?"captionTracks".*?\})\s*(?:,|\})/s,
+        /playerCaptionsTracklistRenderer":({"captionTracks".*?}),"/s,
+      ];
  
-      let captionsJson;
-      try { captionsJson = JSON.parse(captionMatch[1]); } catch (_) { return null; }
+      let captionsJson = null;
+      for (const pattern of patterns) {
+        const match = pageHtml.match(pattern);
+        if (!match) continue;
+        try {
+          const raw = match[1].startsWith('{"playerCaptions')
+            ? match[1]
+            : `{"playerCaptionsTracklistRenderer":${match[1]}}`;
+          captionsJson = JSON.parse(raw);
+          break;
+        } catch (_) { continue; }
+      }
  
-      const tracks = captionsJson?.playerCaptionsTracklistRenderer?.captionTracks;
+      // Last resort: find any baseUrl that looks like a timedtext URL
+      if (!captionsJson) {
+        const urlMatch = pageHtml.match(/"baseUrl":"(https:\/\/www\.youtube\.com\/api\/timedtext[^"]+)"/);
+        if (urlMatch) {
+          const captionRes = await fetch(urlMatch[1].replace(/\\u0026/g, '&'));
+          const captionXml = await captionRes.text();
+          return YouTubeTranscriptFetcher._parseXml(captionXml);
+        }
+        console.warn('[WhereAmI] Could not find caption tracks in page source.');
+        return null;
+      }
+ 
+      const tracks = captionsJson?.playerCaptionsTracklistRenderer?.captionTracks
+                  || captionsJson?.captionTracks;
       if (!tracks || tracks.length === 0) return null;
  
+      // Prefer manual English, then auto-generated English, then first available
       const track = tracks.find(t => t.languageCode === 'en' && t.kind !== 'asr')
                  || tracks.find(t => t.languageCode === 'en')
                  || tracks[0];
       if (!track?.baseUrl) return null;
  
-      const captionRes = await fetch(track.baseUrl);
+      const cleanUrl   = track.baseUrl.replace(/\\u0026/g, '&');
+      const captionRes = await fetch(cleanUrl);
       const captionXml = await captionRes.text();
       return YouTubeTranscriptFetcher._parseXml(captionXml);
+ 
     } catch (err) {
       console.warn('[WhereAmI] Transcript fetch failed:', err.message);
       return null;
@@ -371,9 +404,14 @@ class ClaudeSummaryProvider {
  
   async function prefetchTranscript(videoId) {
     if (transcriptCache.videoId === videoId) return;
+    console.log('[WhereAmI] Fetching transcript for video:', videoId);
     const segments = await YouTubeTranscriptFetcher.fetchTranscript(videoId);
     transcriptCache = { videoId, segments };
-    console.log(`[WhereAmI] Transcript ${segments ? 'loaded ✓' : 'unavailable — will use title fallback'}`);
+    if (segments) {
+      console.log(`[WhereAmI] Transcript loaded ✓ — ${segments.length} segments`);
+    } else {
+      console.warn('[WhereAmI] Transcript unavailable — will use title fallback');
+    }
   }
  
   function injectWidget() {
