@@ -108,7 +108,7 @@ class YouTubeTranscriptFetcher {
       // Collect all timedtext URLs from the page — fetch immediately since they expire fast
       const allUrls = [];
       // YouTube escapes URLs in JSON as \/  and & as \u0026
-      const raw = pageHtml.replace(/\\u0026/g, '&').replace(/\\\/g, '/');
+      const raw = pageHtml.replace(/\u0026/g, '&').replace(/\\/g, '/');
       const urlRe = /"baseUrl":"(https:\/\/www\.youtube\.com\/api\/timedtext[^"]+)"/g;
       let m;
       while ((m = urlRe.exec(raw)) !== null) {
@@ -536,3 +536,4 @@ class ClaudeSummaryProvider {
   }
  
 })();
+ 
