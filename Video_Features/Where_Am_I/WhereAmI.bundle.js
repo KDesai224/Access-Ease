@@ -108,8 +108,8 @@ class YouTubeTranscriptFetcher {
       // Collect all timedtext URLs from the page — fetch immediately since they expire fast
       const allUrls = [];
       // YouTube escapes URLs in JSON as \/  and & as \u0026
-      const raw = pageHtml.replace(/\u0026/g, '&').replace(/\\/g, '/');
-      const urlRe = /"baseUrl":"(https:\/\/www\.youtube\.com\/api\/timedtext[^"]+)"/g;
+      const raw = pageHtml.split('\\u0026').join('&').split('\\/').join('/');
+      const urlRe = /"baseUrl":"(https:[^"]*youtube[^"]*timedtext[^"]+)"/g;
       let m;
       while ((m = urlRe.exec(raw)) !== null) {
         allUrls.push(m[1]);
@@ -536,4 +536,3 @@ class ClaudeSummaryProvider {
   }
  
 })();
- 
