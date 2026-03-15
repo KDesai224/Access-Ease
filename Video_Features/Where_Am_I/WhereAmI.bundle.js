@@ -105,52 +105,37 @@ class YouTubeTranscriptFetcher {
       });
       const pageHtml = await pageRes.text();
  
-      // Try multiple patterns — YouTube changes its page structure periodically
-      const patterns = [
-        /"captions":\s*(\{"playerCaptionsTracklistRenderer".*?\})\s*,\s*"videoDetails"/s,
-        /"playerCaptionsTracklistRenderer":\s*(\{.*?"captionTracks".*?\})\s*(?:,|\})/s,
-        /playerCaptionsTracklistRenderer":({"captionTracks".*?}),"/s,
-      ];
- 
-      let captionsJson = null;
-      for (const pattern of patterns) {
-        const match = pageHtml.match(pattern);
-        if (!match) continue;
-        try {
-          const raw = match[1].startsWith('{"playerCaptions')
-            ? match[1]
-            : `{"playerCaptionsTracklistRenderer":${match[1]}}`;
-          captionsJson = JSON.parse(raw);
-          break;
-        } catch (_) { continue; }
+      // Collect all timedtext URLs from the page — fetch immediately since they expire fast
+      const allUrls = [];
+      // YouTube escapes URLs in JSON as \/  and & as \u0026
+      const raw = pageHtml.replace(/\\u0026/g, '&').replace(/\\\/g, '/');
+      const urlRe = /"baseUrl":"(https:\/\/www\.youtube\.com\/api\/timedtext[^"]+)"/g;
+      let m;
+      while ((m = urlRe.exec(raw)) !== null) {
+        allUrls.push(m[1]);
       }
  
-      // Last resort: find any baseUrl that looks like a timedtext URL
-      if (!captionsJson) {
-        const urlMatch = pageHtml.match(/"baseUrl":"(https:\/\/www\.youtube\.com\/api\/timedtext[^"]+)"/);
-        if (urlMatch) {
-          const captionRes = await fetch(urlMatch[1].replace(/\\u0026/g, '&'));
-          const captionXml = await captionRes.text();
-          return YouTubeTranscriptFetcher._parseXml(captionXml);
-        }
-        console.warn('[WhereAmI] Could not find caption tracks in page source.');
+      if (allUrls.length === 0) {
+        console.warn('[WhereAmI] No timedtext URLs found in page source.');
         return null;
       }
  
-      const tracks = captionsJson?.playerCaptionsTracklistRenderer?.captionTracks
-                  || captionsJson?.captionTracks;
-      if (!tracks || tracks.length === 0) return null;
+      console.log('[WhereAmI] Found', allUrls.length, 'caption URL(s). Fetching...');
  
-      // Prefer manual English, then auto-generated English, then first available
-      const track = tracks.find(t => t.languageCode === 'en' && t.kind !== 'asr')
-                 || tracks.find(t => t.languageCode === 'en')
-                 || tracks[0];
-      if (!track?.baseUrl) return null;
+      // Prefer English, fall back to first
+      const chosenUrl = allUrls.find(u => u.includes('lang=en')) || allUrls[0];
  
-      const cleanUrl   = track.baseUrl.replace(/\\u0026/g, '&');
-      const captionRes = await fetch(cleanUrl);
+      const captionRes = await fetch(chosenUrl);
       const captionXml = await captionRes.text();
-      return YouTubeTranscriptFetcher._parseXml(captionXml);
+ 
+      if (!captionXml || captionXml.trim().length < 10) {
+        console.warn('[WhereAmI] Caption response was empty or too short.');
+        return null;
+      }
+ 
+      const segments = YouTubeTranscriptFetcher._parseXml(captionXml);
+      console.log('[WhereAmI] Transcript loaded:', segments ? segments.length + ' segments' : 'parse failed');
+      return segments;
  
     } catch (err) {
       console.warn('[WhereAmI] Transcript fetch failed:', err.message);
