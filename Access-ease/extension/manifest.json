@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Access-Ease",
+  "version": "0.1.0",
+  "description": "Calmer browsing: collapse extra tabs, clear focus, ADHD-friendly controls.",
+  "permissions": ["tabs", "tabHide", "storage", "sidePanel", "alarms"],
+  "host_permissions": ["http://127.0.0.1:3847/*", "http://localhost:3847/*"],
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Access-Ease — tab focus"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://www.google.com/search*", "*://www.bing.com/search*", "*://duckduckgo.com/*"],
+      "js": ["content/search-focus.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://www.youtube.com/watch*"],
+      "js": ["content/youtube-focus.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "css": ["content/old-article/article.css"],
+      "js": ["content/old-article/article.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/whereami/whereAmI.bundle.js"],
+      "css": ["content/whereami/widget.css"],
+      "run_at": "document_idle",
+      "all_frames": false,
+      "world": "ISOLATED"
+    }
+  ]
+}

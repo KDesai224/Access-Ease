@@ -1,0 +1,10 @@
+node_modules
+.next
+dist
+build
+coverage
+
+# Extension bundle artifacts (avoid risky mass reformatting)
+extension/content/**/whereAmI*.bundle.js
+extension/content/**/whereAmI*.min.js
+

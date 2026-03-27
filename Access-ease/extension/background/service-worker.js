@@ -1,0 +1,192 @@
+import { getSettings, setMaxVisibleTabs } from "../lib/storage.js";
+import {
+  reconcileWindow,
+  activateTab,
+  swapVisibleForHidden,
+  getSnapshot,
+} from "../lib/tab-engine.js";
+
+let focusedWindowId = null;
+
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+
+function updateHiddenBadge(n) {
+  const text = n > 0 ? String(n) : "";
+  try {
+    chrome.action.setBadgeText({ text });
+    chrome.action.setBadgeBackgroundColor({ color: "#2f6f5e" });
+  } catch {
+    /* ignore badge failures */
+  }
+}
+
+const debouncers = new Map();
+
+function scheduleReconcile(windowId) {
+  const key = String(windowId);
+  if (debouncers.has(key)) clearTimeout(debouncers.get(key));
+  const t = setTimeout(async () => {
+    debouncers.delete(key);
+    try {
+      const res = await reconcileWindow(windowId);
+      if (focusedWindowId === windowId) updateHiddenBadge(res.hidden?.length ?? 0);
+    } catch (e) {
+      console.warn("Access-Ease reconcile", e);
+    }
+  }, 80);
+  debouncers.set(key, t);
+}
+
+async function reconcileAllWindows() {
+  const wins = await chrome.windows.getAll({ populate: false });
+  for (const w of wins) {
+    if (w.type === "normal") scheduleReconcile(w.id);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  await reconcileAllWindows();
+  try {
+    const win = await chrome.windows.getCurrent();
+    if (win?.id != null) {
+      focusedWindowId = win.id;
+      scheduleReconcile(win.id);
+    }
+  } catch {
+    /* ignore */
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  reconcileAllWindows();
+  chrome.windows
+    .getCurrent()
+    .then((win) => {
+      if (win?.id != null) {
+        focusedWindowId = win.id;
+        scheduleReconcile(win.id);
+      }
+    })
+    .catch(() => {});
+});
+
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab.windowId != null) scheduleReconcile(tab.windowId);
+});
+
+chrome.tabs.onRemoved.addListener((_tabId, info) => {
+  if (info.windowId != null) scheduleReconcile(info.windowId);
+});
+
+chrome.tabs.onActivated.addListener((info) => {
+  scheduleReconcile(info.windowId);
+});
+
+chrome.tabs.onMoved.addListener((_tabId, info) => {
+  scheduleReconcile(info.windowId);
+});
+
+chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
+  if (info.pinned !== undefined) {
+    scheduleReconcile(tab.windowId);
+  }
+});
+
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  if (windowId === chrome.windows.WINDOW_ID_NONE) {
+    focusedWindowId = null;
+    updateHiddenBadge(0);
+    return;
+  }
+  focusedWindowId = windowId;
+  scheduleReconcile(windowId);
+});
+
+async function pushSettingsToApi() {
+  const s = await getSettings();
+  if (!s.syncEnabled) return;
+  try {
+    await fetch(`${s.apiBaseUrl}/api/v1/settings/${s.deviceId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        maxVisibleTabs: s.maxVisibleTabs,
+        updatedAt: Date.now(),
+      }),
+    });
+  } catch {
+    /* offline */
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes.maxVisibleTabs || changes.syncEnabled) {
+    reconcileAllWindows();
+    pushSettingsToApi();
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  (async () => {
+    if (msg?.type === "GET_STATE") {
+      const win = await chrome.windows.getCurrent();
+      await reconcileWindow(win.id);
+      const snap = await getSnapshot(win.id);
+      sendResponse({ ok: true, windowId: win.id, ...snap });
+      return;
+    }
+    if (msg?.type === "ACTIVATE_TAB" && msg.tabId) {
+      const tab = await chrome.tabs.get(msg.tabId);
+      await activateTab(msg.tabId);
+      sendResponse({ ok: true, windowId: tab.windowId });
+      return;
+    }
+    if (msg?.type === "SWAP_TABS" && msg.windowId && msg.visibleTabId && msg.hiddenTabId) {
+      await swapVisibleForHidden(msg.windowId, msg.visibleTabId, msg.hiddenTabId);
+      const snap = await getSnapshot(msg.windowId);
+      sendResponse({ ok: true, windowId: msg.windowId, ...snap });
+      return;
+    }
+    if (msg?.type === "SET_MAX_VISIBLE" && msg.value != null) {
+      const v = await setMaxVisibleTabs(msg.value);
+      await reconcileAllWindows();
+      sendResponse({ ok: true, maxVisibleTabs: v });
+      return;
+    }
+    if (msg?.type === "REFRESH_STATE") {
+      const win = await chrome.windows.getCurrent();
+      await reconcileWindow(win.id);
+      const snap = await getSnapshot(win.id);
+      sendResponse({ ok: true, windowId: win.id, ...snap });
+      return;
+    }
+    if (msg?.type === "OPEN_OPTIONS") {
+      await chrome.runtime.openOptionsPage();
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg?.type === "PULL_REMOTE_SETTINGS") {
+      const s = await getSettings();
+      if (!s.syncEnabled) {
+        sendResponse({ ok: false, reason: "sync_off" });
+        return;
+      }
+      try {
+        const res = await fetch(`${s.apiBaseUrl}/api/v1/settings/${s.deviceId}`);
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        if (data?.maxVisibleTabs) {
+          await setMaxVisibleTabs(data.maxVisibleTabs);
+          await reconcileAllWindows();
+        }
+        sendResponse({ ok: true, maxVisibleTabs: data?.maxVisibleTabs });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+      return;
+    }
+    sendResponse({ ok: false, reason: "unknown_message" });
+  })();
+  return true;
+});

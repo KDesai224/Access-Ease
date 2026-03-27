@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Access-Ease settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="hero">
+        <h1>Access-Ease settings</h1>
+        <p class="lede">
+          Change things in one place. Large controls, plain language — adjust what feels right
+          today.
+        </p>
+      </header>
+
+      <section class="panel" aria-labelledby="tabs-label">
+        <h2 id="tabs-label" class="panel-title">Tab collapser</h2>
+        <p class="help">
+          How many unpinned tabs can stay on the strip at once? Extra tabs rest in the side panel —
+          still open, just out of sight.
+        </p>
+        <div class="row">
+          <label for="max-tabs" class="label">Max visible tabs</label>
+          <div class="stepper">
+            <button type="button" id="minus" aria-label="Decrease by one">−</button>
+            <input id="max-tabs" type="number" min="1" max="20" step="1" inputmode="numeric" />
+            <button type="button" id="plus" aria-label="Increase by one">+</button>
+          </div>
+        </div>
+        <p class="fine-print">Pinned tabs are always shown and do not count toward this limit.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="sync-label">
+        <h2 id="sync-label" class="panel-title">Optional sync</h2>
+        <p class="help">
+          If you run the Access-Ease API locally or on your server, you can store this number there
+          for backup across browsers. Nothing leaves your machine unless you turn this on and set a
+          URL.
+        </p>
+        <label class="check">
+          <input type="checkbox" id="sync-enabled" />
+          <span>Enable API sync</span>
+        </label>
+        <label for="api-url" class="label">API base URL</label>
+        <input id="api-url" type="url" class="text-input" placeholder="http://127.0.0.1:3847" />
+        <div class="btn-row">
+          <button type="button" class="btn secondary" id="pull-remote">Load from API</button>
+          <button type="button" class="btn primary" id="push-remote">Save to API</button>
+        </div>
+        <p id="sync-status" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="video-label">
+        <h2 id="video-label" class="panel-title">Where Am I? summaries</h2>
+        <p class="help">
+          Optional. If provided, the extension can generate catch-up summaries for educational
+          videos. If empty, it falls back to a mock summary.
+        </p>
+        <label for="claude-api-key" class="label">Claude/OpenRouter API key</label>
+        <input
+          id="claude-api-key"
+          type="password"
+          class="text-input"
+          placeholder="sk-ant-... or sk-or-..."
+          autocomplete="off"
+        />
+      </section>
+
+      <section class="panel muted">
+        <h2 class="panel-title">This device</h2>
+        <p class="help">Anonymous id used only for the sync API (no accounts).</p>
+        <code id="device-id" class="code"></code>
+      </section>
+    </main>
+    <script src="options.js" type="module"></script>
+  </body>
+</html>

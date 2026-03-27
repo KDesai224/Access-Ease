@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Access-Ease</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">◇</span>
+        <div>
+          <h1>Access-Ease</h1>
+          <p class="tagline">Fewer tabs in view. Same pages, less noise.</p>
+        </div>
+      </div>
+      <button type="button" class="btn ghost" id="btn-options" aria-label="Open settings">
+        Settings
+      </button>
+    </header>
+
+    <section class="card" aria-labelledby="strip-heading">
+      <h2 id="strip-heading" class="h2">Tabs on your strip</h2>
+      <p class="hint">Drag a resting tab onto a slot here to swap what stays visible.</p>
+      <div id="pinned-wrap" class="pinned-wrap" hidden></div>
+      <ul id="visible-slots" class="tab-list slots" role="list"></ul>
+    </section>
+
+    <section class="card resting" aria-labelledby="rest-heading">
+      <button
+        type="button"
+        class="rest-toggle"
+        id="rest-toggle"
+        aria-expanded="false"
+        aria-controls="rest-panel"
+      >
+        <span class="rest-label" id="rest-heading">Resting tabs</span>
+        <span class="badge" id="hidden-count" aria-live="polite">0</span>
+        <span class="chev" aria-hidden="true"></span>
+      </button>
+      <div id="rest-panel" class="rest-panel" hidden>
+        <p class="hint subtle">Still open — just tucked away. Click to jump in.</p>
+        <ul id="hidden-list" class="tab-list" role="list"></ul>
+      </div>
+    </section>
+
+    <section class="card compact" aria-label="Quick stats">
+      <div class="stats">
+        <div>
+          <span class="stat-num" id="stat-visible">0</span>
+          <span class="stat-label">visible</span>
+        </div>
+        <div>
+          <span class="stat-num" id="stat-max">4</span>
+          <span class="stat-label">max visible</span>
+        </div>
+      </div>
+      <button type="button" class="btn primary" id="btn-refresh">Refresh view</button>
+    </section>
+
+    <section class="card" aria-labelledby="article-tools-heading">
+      <h2 id="article-tools-heading" class="h2">Article tools</h2>
+      <p class="hint subtle">Toggle reading tools for the current page.</p>
+      <button type="button" class="btn primary" id="article-tools-toggle" aria-pressed="false">
+        Enable on this page
+      </button>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script src="sidepanel.js" type="module"></script>
+  </body>
+</html>
