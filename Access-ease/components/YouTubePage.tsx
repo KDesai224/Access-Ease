@@ -264,7 +264,7 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
   };
 
   const renderSidePanel = (blurred: boolean) => (
-    <div className={cn("w-64 flex-shrink-0 space-y-3 relative", highlightStep === 7 && "onboarding-highlight")}>
+    <div data-onboarding="youtube-sidebar" className={cn("w-64 flex-shrink-0 space-y-3 relative", highlightStep === 7 && "onboarding-highlight")}>
       {accessEaseOn && (
         <div className="flex items-center justify-between mb-1">
           <h3 className="text-sm font-bold text-foreground">Recommended</h3>

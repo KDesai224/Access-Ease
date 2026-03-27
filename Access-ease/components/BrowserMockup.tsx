@@ -352,6 +352,7 @@ const BrowserMockup = () => {
               <div className="relative">
 
                 <button
+                data-onboarding="tab-bar"
                   onClick={() => setHiddenMenuOpen(!hiddenMenuOpen)}
                   className={cn(
                     "p-1.5 rounded-full hover:bg-muted text-muted-foreground transition-colors relative",
@@ -433,6 +434,7 @@ const BrowserMockup = () => {
           <div className="relative pr-2">
 
             <button
+              data-onboarding="extension-icon"
               onClick={() => setExtensionOpen(!extensionOpen)}
               className={cn(
                 "p-1 rounded-full transition-all",

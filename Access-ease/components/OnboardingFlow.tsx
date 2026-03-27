@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, Check, X, GripHorizontal } from "lucide-react";
 
@@ -11,7 +11,7 @@ interface OnboardingStep {
   id: number;
   title: string;
   description: string;
-  cta?: string; // short "try this" line shown in amber box
+  spotlightSelector?: string; // CSS selector of element to spotlight
 }
 
 interface OnboardingFlowProps {
@@ -33,37 +33,37 @@ const STEPS: OnboardingStep[] = [
     id: 2,
     title: "Your control center",
     description: "The extension popup lets you toggle Access-Ease on and manage all your focus tools.",
-    cta: "Click the pulsing puzzle icon in the toolbar →",
+    spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 3,
     title: "Reading support",
     description: "Bionic reading bolds the first letters of each word to speed up reading. The ruler gives you a focus line that follows your mouse.",
-    cta: "Click the glowing Bionic & Ruler buttons in the toolbar",
+    spotlightSelector: "[data-onboarding='reading-toolbar']",
   },
   {
     id: 4,
     title: "Less clutter, more focus",
     description: "Access-Ease removes ads, email popups, and other distractions from pages automatically.",
-    cta: "Toggle the pulsing extension icon to compare with / without ads",
+    spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 5,
     title: "A calmer tab bar",
     description: "With Access-Ease on, only 3 tabs stay visible at once. Hidden tabs are never lost.",
-    cta: "Click the pulsing eye icon to see and restore hidden tabs",
+    spotlightSelector: "[data-onboarding='tab-bar']",
   },
   {
     id: 6,
     title: "Simplified pages",
     description: "Busy animated websites are converted to a clean, static layout — no parallax, no moving elements.",
-    cta: "Toggle the pulsing extension icon to switch dynamic ↔ static view",
+    spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 7,
     title: "Stay with the video",
     description: "Recommendations are blurred so you stay focused on what you're watching.",
-    cta: "Hover over the highlighted sidebar to peek at recommendations",
+    spotlightSelector: "[data-onboarding='youtube-sidebar']",
   },
   {
     id: 8,
@@ -83,6 +83,9 @@ const GAMES: { id: GameType; name: string; description: string; icon: string }[]
   { id: "color-sort", name: "Color Sort",   description: "Sort coloured items into matching bins",      icon: "🎨" },
 ];
 
+// Padding around the spotlight cutout
+const SPOTLIGHT_PADDING = 10;
+
 const OnboardingFlow = ({
   isActive,
   currentStep,
@@ -92,8 +95,36 @@ const OnboardingFlow = ({
 }: OnboardingFlowProps) => {
   const [selectedGames, setSelectedGames] = useState<Set<GameType>>(new Set());
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [spotlightRect, setSpotlightRect] = useState<DOMRect | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+
+  const step = STEPS[currentStep - 1];
+
+  // Find and track the spotlight target element
+  useEffect(() => {
+    if (!isActive || !step?.spotlightSelector) {
+      setSpotlightRect(null);
+      return;
+    }
+
+    const update = () => {
+      const el = document.querySelector(step.spotlightSelector!);
+      if (el) {
+        setSpotlightRect(el.getBoundingClientRect());
+      } else {
+        setSpotlightRect(null);
+      }
+    };
+
+    update();
+    const interval = setInterval(update, 300);
+    window.addEventListener("resize", update);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("resize", update);
+    };
+  }, [isActive, currentStep, step?.spotlightSelector]);
 
   const handleDragStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -134,8 +165,6 @@ const OnboardingFlow = ({
     window.addEventListener("mouseup", onMouseUp);
   }, [position]);
 
-  const step = STEPS[currentStep - 1];
-
   const toggleGame = (id: GameType) =>
     setSelectedGames((prev) => {
       const next = new Set(prev);
@@ -152,10 +181,71 @@ const OnboardingFlow = ({
 
   if (!isActive) return null;
 
+  // Build SVG spotlight overlay path (full rect minus cutout)
+  const renderSpotlight = () => {
+    if (!spotlightRect || currentStep === 8) return null;
+
+    const p = SPOTLIGHT_PADDING;
+    const x = spotlightRect.left - p;
+    const y = spotlightRect.top - p;
+    const w = spotlightRect.width + p * 2;
+    const h = spotlightRect.height + p * 2;
+    const r = 12; // corner radius of cutout
+
+    // SVG path: full viewport rect with a rounded-rect hole cut out
+    const path = `
+      M 0 0 H 9999 V 9999 H 0 Z
+      M ${x + r} ${y}
+      h ${w - 2 * r}
+      a ${r} ${r} 0 0 1 ${r} ${r}
+      v ${h - 2 * r}
+      a ${r} ${r} 0 0 1 ${-r} ${r}
+      h ${-(w - 2 * r)}
+      a ${r} ${r} 0 0 1 ${-r} ${-r}
+      v ${-(h - 2 * r)}
+      a ${r} ${r} 0 0 1 ${r} ${-r}
+      Z
+    `;
+
+    return (
+      <svg
+        className="fixed inset-0 w-full h-full pointer-events-none"
+        style={{ zIndex: 150 }}
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <filter id="ae-spotlight-blur">
+            <feGaussianBlur stdDeviation="0" />
+          </filter>
+        </defs>
+        {/* Dark overlay with cutout */}
+        <path d={path} fill="rgba(0,0,0,0.6)" fillRule="evenodd" />
+        {/* Teal glowing ring around cutout */}
+        <rect
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+          rx={r}
+          ry={r}
+          fill="none"
+          stroke="#2f6f5e"
+          strokeWidth="2"
+          opacity="0.9"
+          style={{
+            filter: "drop-shadow(0 0 6px rgba(47,111,94,0.8)) drop-shadow(0 0 14px rgba(47,111,94,0.5))",
+          }}
+        />
+      </svg>
+    );
+  };
+
   return (
-    // Covers the browser mockup — pointer-events-none so page stays fully clickable
     <div className="absolute inset-0 z-[300] pointer-events-none">
-      {/* Card — only this catches pointer events */}
+      {/* Spotlight rendered at fixed position over the whole viewport */}
+      {renderSpotlight()}
+
+      {/* Card */}
       <div
         className={cn(
           "absolute pointer-events-auto",
@@ -165,9 +255,9 @@ const OnboardingFlow = ({
         )}
         style={
           currentStep !== 8 && position
-            ? { left: position.x, top: position.y }
+            ? { left: position.x, top: position.y, zIndex: 310 }
             : currentStep !== 8
-            ? { top: 12, right: 12 }
+            ? { top: 12, right: 12, zIndex: 310 }
             : undefined
         }
       >
@@ -235,7 +325,7 @@ const OnboardingFlow = ({
               </div>
             )}
 
-            {/* Progress */}
+            {/* Progress bar */}
             <div className="w-full h-0.5 bg-muted rounded-full overflow-hidden">
               <div className="h-full bg-teal-600 transition-all duration-300"
                    style={{ width: `${(currentStep / STEPS.length) * 100}%` }} />

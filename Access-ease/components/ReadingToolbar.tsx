@@ -57,7 +57,7 @@ export default function ReadingToolbar({
   highlightStep = 0,
 }: ReadingToolbarProps) {
   return (
-    <div className="bg-card/95 backdrop-blur-sm border border-border rounded-xl p-2 shadow-sm flex items-center gap-1 flex-wrap">
+    <div data-onboarding="reading-toolbar" className="bg-card/95 backdrop-blur-sm border border-border rounded-xl p-2 shadow-sm flex items-center gap-1 flex-wrap">
       {/* Bionic Reading Toggle */}
       <Button
         variant={bionicReading ? "default" : "ghost"}
