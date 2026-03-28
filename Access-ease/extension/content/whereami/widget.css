@@ -11,10 +11,11 @@
   right: 24px;
   z-index: 2147483640;
   font-family: "Syne", system-ui, sans-serif;
-  width: 300px;
+  width: min(440px, calc(100vw - 32px));
+  max-width: 440px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none; /* children re-enable as needed */
 }
 
@@ -27,14 +28,14 @@
 .wai-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 18px;
+  gap: 8px;
+  padding: 14px 22px;
   background: linear-gradient(135deg, #7c6af7, #9a8cf9);
   border: none;
   border-radius: 99px;
   color: #fff;
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 1.05rem;
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(124, 106, 247, 0.45);
@@ -178,16 +179,18 @@
 .wai-summary-body {
   background: #1e1e26;
   border: 1px solid #2a2a35;
-  border-radius: 8px;
-  padding: 12px;
-  font-size: 0.82rem;
+  border-radius: 10px;
+  padding: 16px;
+  font-size: 0.95rem;
   color: #e8e8f0;
   font-family: "DM Mono", monospace;
   line-height: 1.65;
-  min-height: 60px;
+  min-height: 140px;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 .wai-summary-body strong {
   color: #f7c56a;

@@ -124,7 +124,10 @@ function render(state) {
   visibleEl.innerHTML = "";
   hiddenEl.innerHTML = "";
 
-  statMax.textContent = String(state.maxVisibleTabs ?? 4);
+  const maxV = state.maxVisibleTabs ?? 4;
+  statMax.textContent = String(maxV);
+  const spMax = $("#sp-max-value");
+  if (spMax) spMax.textContent = String(maxV);
   const visible = state.visible || [];
   const hidden = state.hidden || [];
   const pinned = state.pinned || [];
@@ -162,10 +165,24 @@ function render(state) {
   }
 }
 
+async function syncYoutubeFocusToggle() {
+  const el = $("#yt-focus-toggle");
+  if (!el) return;
+  const data = await chrome.storage.local.get(["youtubeFocusEnabled"]);
+  el.checked = data.youtubeFocusEnabled === undefined ? true : Boolean(data.youtubeFocusEnabled);
+}
+
+function syncTabHideWarning() {
+  const el = $("#tab-hide-unavailable");
+  if (el) el.hidden = typeof chrome.tabs?.hide === "function";
+}
+
 async function refresh() {
   const res = await send("GET_STATE");
   if (res?.ok) render(res);
   else showToast("Could not load tabs.");
+  await syncYoutubeFocusToggle();
+  syncTabHideWarning();
 }
 
 function sendToActiveTab(message) {
@@ -219,6 +236,37 @@ $("#btn-refresh").addEventListener("click", async () => {
 
 $("#btn-options").addEventListener("click", () => {
   send("OPEN_OPTIONS");
+});
+
+$("#yt-focus-toggle")?.addEventListener("change", async () => {
+  const el = $("#yt-focus-toggle");
+  if (!el) return;
+  await chrome.storage.local.set({ youtubeFocusEnabled: el.checked });
+});
+
+$("#sp-max-minus")?.addEventListener("click", async () => {
+  const res = await send("GET_STATE");
+  if (!res?.ok) return;
+  const cur = Number(res.maxVisibleTabs) || 4;
+  const v = Math.max(1, cur - 1);
+  const out = await send("SET_MAX_VISIBLE", { value: v });
+  if (out?.ok) await refresh();
+  else showToast("Could not update limit.");
+});
+
+$("#sp-max-plus")?.addEventListener("click", async () => {
+  const res = await send("GET_STATE");
+  if (!res?.ok) return;
+  const cur = Number(res.maxVisibleTabs) || 4;
+  const v = Math.min(20, cur + 1);
+  const out = await send("SET_MAX_VISIBLE", { value: v });
+  if (out?.ok) await refresh();
+  else showToast("Could not update limit.");
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.youtubeFocusEnabled) return;
+  syncYoutubeFocusToggle();
 });
 
 $("#rest-toggle").addEventListener("click", () => {

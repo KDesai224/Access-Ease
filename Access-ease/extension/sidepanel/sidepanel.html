@@ -20,8 +20,41 @@
       </button>
     </header>
 
+    <section class="card" aria-labelledby="yt-focus-side-heading">
+      <h2 id="yt-focus-side-heading" class="h2">YouTube focus</h2>
+      <p class="hint subtle">
+        Blur the recommendations column, optional navigation check, and rewind support on watch
+        pages.
+      </p>
+      <label class="yt-focus-label">
+        <input type="checkbox" id="yt-focus-toggle" checked />
+        <span>Enable YouTube focus features</span>
+      </label>
+    </section>
+
+    <section class="card" aria-labelledby="max-strip-heading">
+      <h2 id="max-strip-heading" class="h2">How many tabs stay visible</h2>
+      <p class="hint subtle">
+        Unpinned tabs above this count rest below — drag from Resting onto a slot to swap. You can
+        show as few as one for maximum calm.
+      </p>
+      <div class="inline-stepper" role="group" aria-label="Max visible unpinned tabs">
+        <button type="button" class="btn ghost step-btn" id="sp-max-minus" aria-label="Show fewer tabs on strip">
+          −
+        </button>
+        <span class="step-value" id="sp-max-value" aria-live="polite">4</span>
+        <button type="button" class="btn ghost step-btn" id="sp-max-plus" aria-label="Show more tabs on strip">
+          +
+        </button>
+      </div>
+    </section>
+
     <section class="card" aria-labelledby="strip-heading">
       <h2 id="strip-heading" class="h2">Tabs on your strip</h2>
+      <p id="tab-hide-unavailable" class="hint subtle" hidden role="status">
+        This browser does not support hiding tabs in the strip (needs <code>chrome.tabs.hide</code>). Use
+        Google Chrome for this feature.
+      </p>
       <p class="hint">Drag a resting tab onto a slot here to swap what stays visible.</p>
       <div id="pinned-wrap" class="pinned-wrap" hidden></div>
       <ul id="visible-slots" class="tab-list slots" role="list"></ul>

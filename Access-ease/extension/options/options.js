@@ -11,6 +11,7 @@ async function load() {
     "syncEnabled",
     "deviceId",
     "claudeApiKey",
+    "youtubeFocusEnabled",
   ]);
   const max = clamp(Number(data.maxVisibleTabs) || 4, 1, 20);
   $("#max-tabs").value = String(max);
@@ -23,6 +24,10 @@ async function load() {
   }
   $("#device-id").textContent = deviceId;
   $("#claude-api-key").value = data.claudeApiKey || "";
+  if ($("#youtube-focus-enabled")) {
+    $("#youtube-focus-enabled").checked =
+      data.youtubeFocusEnabled === undefined ? true : Boolean(data.youtubeFocusEnabled);
+  }
 }
 
 function setStatus(text) {
@@ -62,6 +67,10 @@ $("#api-url").addEventListener("change", async () => {
 $("#claude-api-key").addEventListener("change", async () => {
   const v = $("#claude-api-key").value.trim();
   await chrome.storage.local.set({ claudeApiKey: v });
+});
+
+$("#youtube-focus-enabled")?.addEventListener("change", async () => {
+  await chrome.storage.local.set({ youtubeFocusEnabled: $("#youtube-focus-enabled").checked });
 });
 
 $("#push-remote").addEventListener("click", async () => {

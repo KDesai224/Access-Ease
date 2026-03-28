@@ -46,17 +46,9 @@ class YouTubeAdapter extends BaseVideoAdapter {
  
 class VideoAdapterFactory {
   static create() {
-    if (window.location.hostname.includes('youtube.com')) {
-      const yt = new YouTubeAdapter();
-      if (yt.isAvailable()) return yt;
-    }
-    const videos = Array.from(document.querySelectorAll('video')).filter(v => v.readyState >= 1 || v.duration > 0);
-    if (videos.length > 0) {
-      const primary = videos.reduce((best, v) => (v.offsetWidth * v.offsetHeight) > (best.offsetWidth * best.offsetHeight) ? v : best);
-      return new HTML5VideoAdapter(primary);
-    }
-    const anyVideo = document.querySelector('video');
-    if (anyVideo) return new HTML5VideoAdapter(anyVideo);
+    if (!window.location.hostname.includes('youtube.com')) return null;
+    const yt = new YouTubeAdapter();
+    if (yt.isAvailable()) return yt;
     return null;
   }
 }

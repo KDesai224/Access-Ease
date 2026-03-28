@@ -5,7 +5,6 @@ function sortByIndex(tabs) {
 }
 
 function sortByRecency(tabs) {
-  // lastAccessed is provided by Chromium; fall back to index if missing.
   return [...tabs].sort((a, b) => {
     const ar = typeof a.lastAccessed === "number" ? a.lastAccessed : -1;
     const br = typeof b.lastAccessed === "number" ? b.lastAccessed : -1;
@@ -14,95 +13,78 @@ function sortByRecency(tabs) {
   });
 }
 
-function canHideTabs() {
-  return typeof chrome?.tabs?.hide === "function";
-}
-
-function canShowTabs() {
-  return typeof chrome?.tabs?.show === "function";
-}
-
 async function computeVisibility(windowId, settings, tabs) {
   const maxN = settings.maxVisibleTabs;
   const pinned = tabs.filter((t) => t.pinned);
   const unpinned = tabs.filter((t) => !t.pinned);
-
-  const active = tabs.find((t) => t.active && !t.pinned);
-  const activeId = active ? active.id : null;
-
+  const activeId = tabs.find((t) => t.active && !t.pinned)?.id ?? null;
   const idSet = new Set(unpinned.map((t) => t.id));
 
-  // If the user has dragged tabs before, `windowVisibleOrder` is treated as
-  // a slot lock. Otherwise, it should stay empty so the default is "most recent N".
   const lockedOrder = await getWindowVisibleOrder(windowId);
   const lockedIds = (lockedOrder || []).filter((id) => idSet.has(id));
 
   const nextVisibleIds = [];
   const pushId = (id) => {
-    if (nextVisibleIds.includes(id)) return;
-    if (nextVisibleIds.length >= maxN) return;
+    if (nextVisibleIds.includes(id) || nextVisibleIds.length >= maxN) return;
     nextVisibleIds.push(id);
   };
 
-  // Keep slots in the locked order first.
   for (const id of lockedIds) pushId(id);
 
-  // Ensure the active tab is visible.
-  if (activeId != null) {
-    if (!nextVisibleIds.includes(activeId)) {
-      // Put active near the front because it matters for attention.
-      nextVisibleIds.unshift(activeId);
-      if (nextVisibleIds.length > maxN) nextVisibleIds.pop();
-    }
+  if (activeId != null && !nextVisibleIds.includes(activeId)) {
+    nextVisibleIds.unshift(activeId);
+    if (nextVisibleIds.length > maxN) nextVisibleIds.pop();
   }
 
-  // Fill remaining slots by recency.
   for (const t of sortByRecency(unpinned)) {
     if (nextVisibleIds.length >= maxN) break;
     pushId(t.id);
   }
 
   const visibleIdsSet = new Set(nextVisibleIds);
-  // Return arrays in a stable "slot" order (nextVisibleIds).
   const visible = nextVisibleIds.map((id) => unpinned.find((t) => t.id === id)).filter(Boolean);
+  const hidden = sortByIndex(unpinned).filter((t) => !visibleIdsSet.has(t.id));
 
-  const orderedByIndex = sortByIndex(unpinned);
-  const hidden = orderedByIndex.filter((t) => !visibleIdsSet.has(t.id));
-
-  return { pinned, visible, hidden, visibleUnpinnedIds: nextVisibleIds, activeId };
+  return { pinned, visible, hidden, visibleUnpinnedIds: nextVisibleIds };
 }
 
 /**
- * Decide which unpinned tabs stay visible (shown in tab strip).
- * Pinned tabs are never hidden. Active unpinned tab is always visible.
+ * Syncs the tab strip to the computed visible set. Uses per-tab show/hide so one bad ID
+ * does not cancel the whole batch (Chrome rejects the entire array if any ID is invalid).
  */
 export async function reconcileWindow(windowId) {
   const settings = await getSettings();
-  const tabs = await chrome.tabs.query({ windowId });
-  if (!tabs.length) return { visible: [], hidden: [] };
-  const { pinned, visible, hidden, visibleUnpinnedIds } = await computeVisibility(
-    windowId,
-    settings,
-    tabs,
-  );
+  let tabs = await chrome.tabs.query({ windowId });
+  if (!tabs.length) return { visible: [], hidden: [], pinned: [] };
 
-  const visibleIds = new Set(visible.map((t) => t.id));
-  const unpinnedIds = tabs.filter((t) => !t.pinned).map((t) => t.id);
-  const toHide = unpinnedIds.filter((id) => !visibleIds.has(id));
-  const toShow = unpinnedIds.filter((id) => visibleIds.has(id));
+  const { pinned, visible, hidden } = await computeVisibility(windowId, settings, tabs);
+  const wantVisible = new Set(visible.map((t) => t.id));
 
-  if (toHide.length && canHideTabs()) {
-    try {
-      await chrome.tabs.hide(toHide);
-    } catch (e) {
-      console.warn("Access-Ease: tabs.hide failed", e);
+  const canShow = typeof chrome.tabs?.show === "function";
+  const canHide = typeof chrome.tabs?.hide === "function";
+
+  tabs = await chrome.tabs.query({ windowId });
+
+  if (canShow) {
+    for (const t of tabs) {
+      if (t.pinned || !wantVisible.has(t.id) || !t.hidden) continue;
+      try {
+        await chrome.tabs.show(t.id);
+      } catch (e) {
+        console.warn("Access-Ease: tabs.show", e);
+      }
     }
+    tabs = await chrome.tabs.query({ windowId });
   }
-  if (toShow.length && canShowTabs()) {
-    try {
-      await chrome.tabs.show(toShow);
-    } catch (e) {
-      console.warn("Access-Ease: tabs.show failed", e);
+
+  if (canHide) {
+    for (const t of tabs) {
+      if (t.pinned || wantVisible.has(t.id) || t.hidden || t.active) continue;
+      try {
+        await chrome.tabs.hide(t.id);
+      } catch (e) {
+        console.warn("Access-Ease: tabs.hide", e);
+      }
     }
   }
 
@@ -115,9 +97,6 @@ export async function activateTab(tabId) {
   await reconcileWindow(tab.windowId);
 }
 
-/**
- * Swap: replace visibleTabId slot with hiddenTabId in preferred order, then reconcile.
- */
 export async function swapVisibleForHidden(windowId, visibleTabId, hiddenTabId) {
   const settings = await getSettings();
   const tabs = await chrome.tabs.query({ windowId });
@@ -134,7 +113,6 @@ export async function swapVisibleForHidden(windowId, visibleTabId, hiddenTabId) 
 
   let idx = locked.indexOf(visibleTabId);
   if (idx === -1) {
-    // Visible tab isn't in our lock array yet; align locks to current slot order.
     locked = currentSlotOrder;
     idx = locked.indexOf(visibleTabId);
   }
@@ -152,9 +130,9 @@ export async function swapVisibleForHidden(windowId, visibleTabId, hiddenTabId) 
 export async function getSnapshot(windowId) {
   const settings = await getSettings();
   const tabs = await chrome.tabs.query({ windowId });
-  if (!tabs.length)
+  if (!tabs.length) {
     return { maxVisibleTabs: settings.maxVisibleTabs, pinned: [], visible: [], hidden: [] };
-
+  }
   const { pinned, visible, hidden } = await computeVisibility(windowId, settings, tabs);
   return { maxVisibleTabs: settings.maxVisibleTabs, pinned, visible, hidden };
 }

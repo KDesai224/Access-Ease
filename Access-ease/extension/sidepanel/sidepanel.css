@@ -95,6 +95,43 @@ h1 {
   margin-bottom: 8px;
 }
 
+.yt-focus-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  margin: 0;
+}
+
+.yt-focus-label input {
+  margin-top: 3px;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+}
+
+.inline-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inline-stepper .step-btn {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.inline-stepper .step-value {
+  font-weight: 700;
+  font-size: 1.1rem;
+  min-width: 2rem;
+  text-align: center;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
