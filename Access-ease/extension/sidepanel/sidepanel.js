@@ -2,8 +2,20 @@ const $ = (sel) => document.querySelector(sel);
 
 function send(type, payload = {}) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type, ...payload }, resolve);
+    chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+      if (chrome.runtime.lastError) {
+        console.warn("Access-Ease", type, chrome.runtime.lastError.message);
+        resolve({ ok: false, reason: chrome.runtime.lastError.message });
+        return;
+      }
+      resolve(response ?? { ok: false, reason: "no_response" });
+    });
   });
+}
+
+async function getPanelWindowId() {
+  const w = await chrome.windows.getCurrent();
+  return w?.id ?? null;
 }
 
 function showToast(text) {
@@ -58,7 +70,7 @@ function tabRow(tab, { draggable = false, slot = false, onActivate, windowId } =
     });
   }
 
-  if (slot && windowId != null) {
+  if (slot) {
     btn.addEventListener("dragover", (e) => {
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
@@ -71,8 +83,13 @@ function tabRow(tab, { draggable = false, slot = false, onActivate, windowId } =
       const hiddenId = Number(e.dataTransfer.getData("application/x-access-ease-tab"), 10);
       const visibleId = tab.id;
       if (!hiddenId || hiddenId === visibleId) return;
+      const wid = windowId ?? (await getPanelWindowId());
+      if (wid == null) {
+        showToast("Could not detect browser window.");
+        return;
+      }
       const res = await send("SWAP_TABS", {
-        windowId,
+        windowId: wid,
         visibleTabId: visibleId,
         hiddenTabId: hiddenId,
       });
@@ -180,7 +197,12 @@ function render(state) {
       hiddenTabRow(t, {
         onActivate: (id) => send("ACTIVATE_TAB", { tabId: id }).then(() => refresh()),
         onUnhide: async (id) => {
-          const out = await send("UNHIDE_TAB", { windowId, tabId: id });
+          const wid = await getPanelWindowId();
+          if (wid == null) {
+            showToast("Could not detect browser window.");
+            return;
+          }
+          const out = await send("UNHIDE_TAB", { windowId: wid, tabId: id });
           if (out?.ok) render(out);
           else showToast("Could not unhide tab.");
         },
@@ -209,9 +231,14 @@ function syncTabHideWarning() {
 }
 
 async function refresh() {
-  const res = await send("GET_STATE");
+  const windowId = await getPanelWindowId();
+  if (windowId == null) {
+    showToast("Could not detect browser window.");
+    return;
+  }
+  const res = await send("GET_STATE", { windowId });
   if (res?.ok) render(res);
-  else showToast("Could not load tabs.");
+  else showToast(res?.reason === "no_window" ? "Could not load this window." : "Could not load tabs.");
   await syncYoutubeFocusToggle();
   syncTabHideWarning();
 }
@@ -258,11 +285,16 @@ async function refreshArticleToolsButton() {
 }
 
 $("#btn-refresh").addEventListener("click", async () => {
-  const res = await send("REFRESH_STATE");
+  const windowId = await getPanelWindowId();
+  if (windowId == null) {
+    showToast("Could not detect browser window.");
+    return;
+  }
+  const res = await send("REFRESH_STATE", { windowId });
   if (res?.ok) {
     render(res);
     showToast("Updated.");
-  }
+  } else showToast("Could not refresh.");
 });
 
 $("#btn-options").addEventListener("click", () => {
@@ -276,7 +308,9 @@ $("#yt-focus-toggle")?.addEventListener("change", async () => {
 });
 
 $("#sp-max-minus")?.addEventListener("click", async () => {
-  const res = await send("GET_STATE");
+  const windowId = await getPanelWindowId();
+  if (windowId == null) return;
+  const res = await send("GET_STATE", { windowId });
   if (!res?.ok) return;
   const cur = Number(res.maxVisibleTabs) || 4;
   const v = Math.max(1, cur - 1);
@@ -286,7 +320,9 @@ $("#sp-max-minus")?.addEventListener("click", async () => {
 });
 
 $("#sp-max-plus")?.addEventListener("click", async () => {
-  const res = await send("GET_STATE");
+  const windowId = await getPanelWindowId();
+  if (windowId == null) return;
+  const res = await send("GET_STATE", { windowId });
   if (!res?.ok) return;
   const cur = Number(res.maxVisibleTabs) || 4;
   const v = Math.min(20, cur + 1);

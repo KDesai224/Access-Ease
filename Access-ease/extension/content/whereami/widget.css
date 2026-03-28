@@ -9,7 +9,7 @@
   position: fixed;
   bottom: 20px;
   right: 20px;
-  z-index: 2147483640;
+  z-index: 2147483647;
   font-family: "Syne", system-ui, sans-serif;
   width: min(560px, calc(100vw - 24px));
   max-width: 560px;

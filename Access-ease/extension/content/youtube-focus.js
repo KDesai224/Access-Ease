@@ -1,5 +1,5 @@
 (() => {
-  const STYLE_ID = "ae-blur-yt-style";
+  const STYLE_ID = "ae-blur-yt-style-v4";
   const TOGGLE_ID = "ae-yt-sidebar-eye";
   const MODAL_UNBLUR_ID = "ae-blur-yt-modal";
   const MODAL_NAV_ID = "ae-yt-nav-guard-modal";
@@ -8,13 +8,12 @@
 
   const COMPLETION_RATIO = 0.92;
   const FR_SEGMENT_SEC = 20;
-  const FR_REWIND_DELTA = 2;
+  const FR_REWIND_DELTA = 1;
   const FR_TRIGGER_COUNT = 3;
   const YT_PLAYING = 1;
-  const YT_PAUSED = 2;
 
-  const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="52" height="52" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`;
-  const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><path d="M1 1l22 22"/></svg>`;
+  const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`;
+  const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><path d="M1 1l22 22"/></svg>`;
 
   const FRUSTRATION_FALLBACK_SUMMARY =
     "It is completely normal to need a few passes on a dense moment. Try jotting one question you are stuck on, watch at 0.75× speed for this section, or take a two-minute break and come back — your attention is not the problem.";
@@ -29,7 +28,6 @@
   let pauseBucketCounts = new Map();
   let frustrationFiredBuckets = new Set();
   let frustrationPollTimer = null;
-  let lastYtPlayerState = null;
   let pendingNavHref = null;
   let navGuardAttached = false;
 
@@ -90,6 +88,9 @@
   }
 
   function injectStyles() {
+    for (const id of ["ae-blur-yt-style", "ae-blur-yt-style-v2", "ae-blur-yt-style-v3"]) {
+      document.getElementById(id)?.remove();
+    }
     if (document.getElementById(STYLE_ID)) return;
     const style = document.createElement("style");
     style.id = STYLE_ID;
@@ -99,8 +100,8 @@
       #${TOGGLE_ID} {
         position: fixed;
         z-index: 2147483645;
-        width: 80px;
-        height: 80px;
+        width: 52px;
+        height: 52px;
         border: none;
         border-radius: 999px;
         background: linear-gradient(160deg, #1e88e5 0%, #1565c0 55%, #0d47a1 100%);
@@ -111,7 +112,7 @@
         cursor: pointer;
         pointer-events: all;
         box-shadow:
-          0 10px 28px rgba(13, 71, 161, 0.45),
+          0 6px 18px rgba(13, 71, 161, 0.4),
           0 0 0 1px rgba(255, 255, 255, 0.12) inset;
       }
 
@@ -148,34 +149,37 @@
         border: 1px solid #2d3d36;
         background: #121816;
         color: #e8f0ec;
-        padding: 16px;
+        padding: 18px;
         box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+        font-size: 1.0625rem;
+        line-height: 1.5;
       }
 
       .ae-yt-dialog.ae-yt-dialog--prominent {
         width: min(520px, calc(100vw - 20px));
-        padding: 22px 22px 20px;
+        padding: 24px;
         border-radius: 18px;
+        font-size: 1.0625rem;
       }
 
       .ae-yt-dialog h3 {
-        margin: 0 0 10px;
-        font: 700 1.05rem/1.3 system-ui, sans-serif;
+        margin: 0 0 12px;
+        font: 700 1.375rem/1.3 system-ui, sans-serif;
       }
 
       .ae-yt-dialog.ae-yt-dialog--prominent h3 {
-        font-size: 1.35rem;
-        margin-bottom: 14px;
+        font-size: 1.5rem;
+        margin-bottom: 16px;
       }
 
       .ae-yt-dialog p {
-        margin: 0 0 12px;
-        font: 500 0.92rem/1.45 system-ui, sans-serif;
+        margin: 0 0 14px;
+        font: 500 1.0625rem/1.55 system-ui, sans-serif;
       }
 
       .ae-yt-dialog.ae-yt-dialog--prominent p {
-        font-size: 1.05rem;
-        line-height: 1.55;
+        font-size: 1.0625rem;
+        line-height: 1.58;
       }
 
       .ae-yt-actions {
@@ -187,18 +191,18 @@
       }
 
       .ae-yt-btn {
-        min-height: 40px;
+        min-height: 44px;
         border-radius: 10px;
         border: 1px solid transparent;
-        padding: 0 14px;
+        padding: 0 16px;
         cursor: pointer;
-        font: 600 0.9rem/1 system-ui, sans-serif;
+        font: 600 1.0625rem/1 system-ui, sans-serif;
       }
 
       .ae-yt-dialog--prominent .ae-yt-btn {
         min-height: 48px;
-        padding: 0 20px;
-        font-size: 1rem;
+        padding: 0 22px;
+        font-size: 1.0625rem;
       }
 
       .ae-yt-btn-secondary {
@@ -229,7 +233,7 @@
         border: 1px solid #2d3d36;
         color: #b8e6d4;
         text-decoration: none;
-        font-size: 0.88rem;
+        font-size: 1rem;
       }
 
       .ae-yt-rec-list a:hover {
@@ -237,21 +241,21 @@
       }
 
       .ae-yt-dialog--prominent .ae-yt-rec-list a {
-        font-size: 1rem;
+        font-size: 1.0625rem;
         padding: 14px 16px;
       }
 
       .ae-yt-summary-note {
-        font-size: 0.82rem;
-        color: #9fb5aa;
+        font-size: 1rem;
+        color: #b8c9c0;
         margin-top: 10px;
         white-space: pre-wrap;
       }
 
       .ae-yt-dialog--prominent .ae-yt-summary-note {
-        font-size: 0.98rem;
-        line-height: 1.55;
-        color: #c5d4cc;
+        font-size: 1.0625rem;
+        line-height: 1.58;
+        color: #d0ddd6;
       }
     `;
     document.documentElement.appendChild(style);
@@ -262,29 +266,23 @@
     const secondary = document.querySelector("#secondary");
     if (!btn || !secondary) return;
     const r = secondary.getBoundingClientRect();
-    const bw = btn.offsetWidth || 80;
-    const bh = btn.offsetHeight || 80;
-    if (r.width < 48 || r.height < 48) {
+    const visTop = Math.max(r.top, 0);
+    const visBottom = Math.min(r.bottom, window.innerHeight);
+    const visLeft = Math.max(r.left, 0);
+    const visRight = Math.min(r.right, window.innerWidth);
+    const cx = (visLeft + visRight) / 2;
+    const cy = (visTop + visBottom) / 2;
+    if (r.width < 40 || visBottom - visTop < 40) {
       btn.style.left = "auto";
       btn.style.right = "16px";
-      btn.style.top = `${Math.min(Math.max(96, window.innerHeight * 0.35), window.innerHeight - bh - 16)}px`;
+      btn.style.top = `${Math.min(Math.max(88, window.innerHeight * 0.32), window.innerHeight - 60)}px`;
       btn.style.transform = "none";
       return;
     }
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const left = Math.min(
-      Math.max(8, cx - bw / 2),
-      window.innerWidth - bw - 8,
-    );
-    const top = Math.min(
-      Math.max(8, cy - bh / 2),
-      window.innerHeight - bh - 8,
-    );
-    btn.style.left = `${left}px`;
-    btn.style.top = `${top}px`;
+    btn.style.left = `${cx}px`;
+    btn.style.top = `${Math.min(Math.max(28, cy), window.innerHeight - 28)}px`;
     btn.style.right = "auto";
-    btn.style.transform = "none";
+    btn.style.transform = "translate(-50%, -50%)";
   }
 
   function schedulePositionEye() {
@@ -615,45 +613,71 @@
     rewindBucketCounts = new Map();
     pauseBucketCounts = new Map();
     frustrationFiredBuckets = new Set();
-    lastYtPlayerState = null;
     if (frustrationPollTimer) {
       clearInterval(frustrationPollTimer);
       frustrationPollTimer = null;
     }
   }
 
+  function findMainVideo() {
+    return (
+      document.querySelector("video.html5-main-video") ||
+      document.querySelector("#movie_player video") ||
+      document.querySelector("ytd-player video")
+    );
+  }
+
   function startFrustrationWatcher() {
     resetFrustrationState();
     if (!youtubeFocusEnabled || !isWatchPage()) return;
+    let wasPaused = true;
+    let firstTick = true;
     frustrationPollTimer = window.setInterval(() => {
+      const v = findMainVideo();
       const p = findPlayer();
-      if (!p || typeof p.getCurrentTime !== "function") return;
-      const t = p.getCurrentTime();
-      let state = null;
-      try {
-        if (typeof p.getPlayerState === "function") state = p.getPlayerState();
-      } catch {
-        state = null;
-      }
-      if (state != null) {
-        if (lastYtPlayerState === YT_PLAYING && state === YT_PAUSED) {
-          const bucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
-          const key = String(bucket);
-          const nextP = (pauseBucketCounts.get(key) || 0) + 1;
-          pauseBucketCounts.set(key, nextP);
-          tryTriggerFrustration(bucket, key);
+      let t = 0;
+      if (v && Number.isFinite(v.currentTime)) t = v.currentTime;
+      else if (p && typeof p.getCurrentTime === "function") t = p.getCurrentTime();
+      else return;
+
+      let paused = true;
+      let ended = false;
+      if (v) {
+        paused = v.paused;
+        ended = Boolean(v.ended);
+      } else if (p && typeof p.getPlayerState === "function") {
+        try {
+          const st = p.getPlayerState();
+          paused = st !== YT_PLAYING;
+          ended = st === 0;
+        } catch {
+          paused = true;
         }
-        lastYtPlayerState = state;
       }
+
+      if (firstTick) {
+        firstTick = false;
+        wasPaused = paused;
+        lastKnownTime = t;
+        return;
+      }
+
+      if (!wasPaused && paused && !ended) {
+        const bucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
+        const key = String(bucket);
+        pauseBucketCounts.set(key, (pauseBucketCounts.get(key) || 0) + 1);
+        tryTriggerFrustration(bucket, key);
+      }
+      wasPaused = paused;
+
       if (t < lastKnownTime - FR_REWIND_DELTA) {
         const bucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
         const key = String(bucket);
-        const next = (rewindBucketCounts.get(key) || 0) + 1;
-        rewindBucketCounts.set(key, next);
+        rewindBucketCounts.set(key, (rewindBucketCounts.get(key) || 0) + 1);
         tryTriggerFrustration(bucket, key);
       }
       lastKnownTime = t;
-    }, 400);
+    }, 280);
   }
 
   function onToggleClick() {

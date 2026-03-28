@@ -382,7 +382,7 @@ class ClaudeSummaryProvider {
   function init() {
     if (document.getElementById(WIDGET_ID)) return;
     const adapter = VideoAdapterFactory.create();
-    if (!adapter) { setTimeout(init, 2000); return; }
+    if (!adapter) { setTimeout(init, 400); return; }
  
     chrome.storage.local.get('claudeApiKey', ({ claudeApiKey }) => {
       provider = ClaudeSummaryProvider.fromKey(claudeApiKey || '');
@@ -545,7 +545,7 @@ class ClaudeSummaryProvider {
     const ex = document.getElementById(WIDGET_ID);
     if (ex) ex.remove();
     transcriptCache = { videoId: null, segments: null };
-    setTimeout(init, 1500);
+    setTimeout(init, 600);
   });
  
   if (document.readyState === 'loading') {

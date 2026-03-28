@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Access-Ease",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Calmer browsing: collapse extra tabs, clear focus, ADHD-friendly controls.",
-  "permissions": ["tabs", "tabHide", "storage", "sidePanel", "alarms"],
+  "permissions": ["tabs", "tabHide", "storage", "sidePanel", "alarms", "windows"],
   "host_permissions": ["http://127.0.0.1:3847/*", "http://localhost:3847/*"],
   "background": {
     "service_worker": "background/service-worker.js",

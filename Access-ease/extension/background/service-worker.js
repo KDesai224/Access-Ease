@@ -128,13 +128,26 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+async function resolveMessageWindowId(msg) {
+  if (msg?.windowId != null) return msg.windowId;
+  const last = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+  if (last?.id != null) return last.id;
+  const cur = await chrome.windows.getCurrent();
+  return cur?.id ?? null;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
+    try {
     if (msg?.type === "GET_STATE") {
-      const win = await chrome.windows.getCurrent();
-      await reconcileWindow(win.id);
-      const snap = await getSnapshot(win.id);
-      sendResponse({ ok: true, windowId: win.id, ...snap });
+      const wid = await resolveMessageWindowId(msg);
+      if (wid == null) {
+        sendResponse({ ok: false, reason: "no_window" });
+        return;
+      }
+      await reconcileWindow(wid);
+      const snap = await getSnapshot(wid);
+      sendResponse({ ok: true, windowId: wid, ...snap });
       return;
     }
     if (msg?.type === "ACTIVATE_TAB" && msg.tabId) {
@@ -162,10 +175,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return;
     }
     if (msg?.type === "REFRESH_STATE") {
-      const win = await chrome.windows.getCurrent();
-      await reconcileWindow(win.id);
-      const snap = await getSnapshot(win.id);
-      sendResponse({ ok: true, windowId: win.id, ...snap });
+      const wid = await resolveMessageWindowId(msg);
+      if (wid == null) {
+        sendResponse({ ok: false, reason: "no_window" });
+        return;
+      }
+      await reconcileWindow(wid);
+      const snap = await getSnapshot(wid);
+      sendResponse({ ok: true, windowId: wid, ...snap });
       return;
     }
     if (msg?.type === "OPEN_OPTIONS") {
@@ -194,6 +211,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return;
     }
     sendResponse({ ok: false, reason: "unknown_message" });
+    } catch (e) {
+      console.warn("Access-Ease message", msg?.type, e);
+      sendResponse({ ok: false, reason: "error", error: String(e?.message || e) });
+    }
   })();
   return true;
 });
