@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Access-Ease",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Calmer browsing: collapse extra tabs, clear focus, ADHD-friendly controls.",
   "permissions": ["tabs", "tabHide", "storage", "sidePanel", "alarms"],
   "host_permissions": ["http://127.0.0.1:3847/*", "http://localhost:3847/*"],
@@ -26,7 +26,11 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://www.youtube.com/watch*"],
+      "matches": [
+        "*://youtube.com/watch*",
+        "*://www.youtube.com/watch*",
+        "*://m.youtube.com/watch*"
+      ],
       "js": ["content/youtube-focus.js"],
       "run_at": "document_idle"
     },
@@ -37,7 +41,11 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://www.youtube.com/watch*"],
+      "matches": [
+        "*://youtube.com/watch*",
+        "*://www.youtube.com/watch*",
+        "*://m.youtube.com/watch*"
+      ],
       "js": ["content/whereami/whereAmI.bundle.js"],
       "css": ["content/whereami/widget.css"],
       "run_at": "document_idle",

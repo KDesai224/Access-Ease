@@ -85,6 +85,33 @@ function tabRow(tab, { draggable = false, slot = false, onActivate, windowId } =
   return li;
 }
 
+function hiddenTabRow(tab, { onActivate, onUnhide }) {
+  const li = document.createElement("li");
+  li.className = "hidden-tab-row";
+
+  const rowLi = tabRow(tab, {
+    draggable: true,
+    onActivate,
+  });
+  const tabBtn = rowLi.querySelector(".tab-item");
+  if (!tabBtn) return rowLi;
+  tabBtn.classList.add("tab-item--in-row");
+  rowLi.removeChild(tabBtn);
+
+  const unhide = document.createElement("button");
+  unhide.type = "button";
+  unhide.className = "btn unhide-tab-btn";
+  unhide.textContent = "Unhide";
+  unhide.title = "Show this tab in the strip (another tab will move to resting)";
+  unhide.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onUnhide?.(tab.id);
+  });
+
+  li.append(tabBtn, unhide);
+  return li;
+}
+
 function renderPinned(wrapEl, pinned) {
   wrapEl.innerHTML = "";
   if (!pinned?.length) {
@@ -150,9 +177,13 @@ function render(state) {
 
   for (const t of hidden) {
     hiddenEl.appendChild(
-      tabRow(t, {
-        draggable: true,
+      hiddenTabRow(t, {
         onActivate: (id) => send("ACTIVATE_TAB", { tabId: id }).then(() => refresh()),
+        onUnhide: async (id) => {
+          const out = await send("UNHIDE_TAB", { windowId, tabId: id });
+          if (out?.ok) render(out);
+          else showToast("Could not unhide tab.");
+        },
       }),
     );
   }

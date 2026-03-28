@@ -7,15 +7,15 @@
 
 #whereami-widget {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  bottom: 20px;
+  right: 20px;
   z-index: 2147483640;
   font-family: "Syne", system-ui, sans-serif;
-  width: min(440px, calc(100vw - 32px));
-  max-width: 440px;
+  width: min(560px, calc(100vw - 24px));
+  max-width: 560px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   pointer-events: none; /* children re-enable as needed */
 }
 
@@ -28,26 +28,27 @@
 .wai-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 14px 22px;
+  gap: 10px;
+  padding: 18px 28px;
   background: linear-gradient(135deg, #7c6af7, #9a8cf9);
   border: none;
   border-radius: 99px;
   color: #fff;
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: 1.25rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(124, 106, 247, 0.45);
+  box-shadow: 0 6px 22px rgba(124, 106, 247, 0.5);
   transition:
     transform 0.12s ease,
     box-shadow 0.12s ease;
   white-space: nowrap;
   align-self: flex-end;
+  min-height: 56px;
 }
 .wai-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 22px rgba(124, 106, 247, 0.6);
+  box-shadow: 0 8px 28px rgba(124, 106, 247, 0.65);
 }
 .wai-btn:active {
   transform: translateY(0);
@@ -57,8 +58,8 @@
 .wai-panel {
   background: #15151a;
   border: 1px solid #2a2a35;
-  border-radius: 14px;
-  padding: 14px;
+  border-radius: 16px;
+  padding: 20px;
   animation: wai-slide-up 0.18s ease;
 }
 .wai-panel[aria-hidden="true"] {
@@ -89,13 +90,13 @@
   gap: 6px;
 }
 .wai-opt {
-  padding: 8px 10px;
+  padding: 12px 14px;
   background: #1e1e26;
   border: 1px solid #2a2a35;
-  border-radius: 8px;
+  border-radius: 10px;
   color: #e8e8f0;
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -122,8 +123,8 @@
 .wai-summary {
   background: #15151a;
   border: 1px solid #2a2a35;
-  border-radius: 14px;
-  padding: 14px;
+  border-radius: 16px;
+  padding: 20px;
   animation: wai-slide-up 0.2s ease;
 }
 .wai-summary[aria-hidden="true"] {
@@ -179,14 +180,14 @@
 .wai-summary-body {
   background: #1e1e26;
   border: 1px solid #2a2a35;
-  border-radius: 10px;
-  padding: 16px;
-  font-size: 0.95rem;
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 1.08rem;
   color: #e8e8f0;
   font-family: "DM Mono", monospace;
   line-height: 1.65;
-  min-height: 140px;
-  max-height: min(52vh, 420px);
+  min-height: 200px;
+  max-height: min(58vh, 520px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;

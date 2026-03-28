@@ -3,6 +3,7 @@ import {
   reconcileWindow,
   activateTab,
   swapVisibleForHidden,
+  unhideTab,
   getSnapshot,
 } from "../lib/tab-engine.js";
 
@@ -144,6 +145,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     if (msg?.type === "SWAP_TABS" && msg.windowId && msg.visibleTabId && msg.hiddenTabId) {
       await swapVisibleForHidden(msg.windowId, msg.visibleTabId, msg.hiddenTabId);
+      const snap = await getSnapshot(msg.windowId);
+      sendResponse({ ok: true, windowId: msg.windowId, ...snap });
+      return;
+    }
+    if (msg?.type === "UNHIDE_TAB" && msg.windowId != null && msg.tabId) {
+      await unhideTab(msg.windowId, msg.tabId);
       const snap = await getSnapshot(msg.windowId);
       sendResponse({ ok: true, windowId: msg.windowId, ...snap });
       return;

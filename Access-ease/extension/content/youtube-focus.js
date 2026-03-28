@@ -10,6 +10,14 @@
   const FR_SEGMENT_SEC = 20;
   const FR_REWIND_DELTA = 2;
   const FR_TRIGGER_COUNT = 3;
+  const YT_PLAYING = 1;
+  const YT_PAUSED = 2;
+
+  const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="52" height="52" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`;
+  const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><path d="M1 1l22 22"/></svg>`;
+
+  const FRUSTRATION_FALLBACK_SUMMARY =
+    "It is completely normal to need a few passes on a dense moment. Try jotting one question you are stuck on, watch at 0.75× speed for this section, or take a two-minute break and come back — your attention is not the problem.";
 
   let youtubeFocusEnabled = true;
   let isBlurred = true;
@@ -18,8 +26,10 @@
   let positionRaf = null;
   let lastKnownTime = 0;
   let rewindBucketCounts = new Map();
+  let pauseBucketCounts = new Map();
   let frustrationFiredBuckets = new Set();
   let frustrationPollTimer = null;
+  let lastYtPlayerState = null;
   let pendingNavHref = null;
   let navGuardAttached = false;
 
@@ -31,7 +41,11 @@
   `;
 
   function isWatchPage() {
-    return /:\/\/www\.youtube\.com\/watch/.test(location.href);
+    const h = location.hostname.toLowerCase();
+    if (h.startsWith("music.")) return false;
+    const onYt =
+      h === "youtube.com" || h === "www.youtube.com" || h === "m.youtube.com";
+    return onYt && location.pathname.startsWith("/watch");
   }
 
   function getVideoIdFromUrl() {
@@ -85,19 +99,20 @@
       #${TOGGLE_ID} {
         position: fixed;
         z-index: 2147483645;
-        width: 48px;
-        height: 48px;
+        width: 80px;
+        height: 80px;
         border: none;
         border-radius: 999px;
-        background: #2f6f5e;
+        background: linear-gradient(160deg, #1e88e5 0%, #1565c0 55%, #0d47a1 100%);
         color: #fff;
-        font: 700 22px/1 system-ui, -apple-system, Segoe UI, sans-serif;
         display: none;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         pointer-events: all;
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+        box-shadow:
+          0 10px 28px rgba(13, 71, 161, 0.45),
+          0 0 0 1px rgba(255, 255, 255, 0.12) inset;
       }
 
       #${TOGGLE_ID}.ae-yt-eye-visible {
@@ -105,8 +120,13 @@
       }
 
       #${TOGGLE_ID}:focus-visible {
-        outline: 3px solid #8fdcc0;
-        outline-offset: 2px;
+        outline: 3px solid #90caf9;
+        outline-offset: 3px;
+      }
+
+      #${TOGGLE_ID}.ae-yt-eye-unblurred {
+        background: linear-gradient(160deg, #546e7a 0%, #37474f 100%);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
       }
 
       .ae-yt-modal-overlay {
@@ -132,14 +152,30 @@
         box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
       }
 
+      .ae-yt-dialog.ae-yt-dialog--prominent {
+        width: min(520px, calc(100vw - 20px));
+        padding: 22px 22px 20px;
+        border-radius: 18px;
+      }
+
       .ae-yt-dialog h3 {
         margin: 0 0 10px;
         font: 700 1.05rem/1.3 system-ui, sans-serif;
       }
 
+      .ae-yt-dialog.ae-yt-dialog--prominent h3 {
+        font-size: 1.35rem;
+        margin-bottom: 14px;
+      }
+
       .ae-yt-dialog p {
         margin: 0 0 12px;
         font: 500 0.92rem/1.45 system-ui, sans-serif;
+      }
+
+      .ae-yt-dialog.ae-yt-dialog--prominent p {
+        font-size: 1.05rem;
+        line-height: 1.55;
       }
 
       .ae-yt-actions {
@@ -157,6 +193,12 @@
         padding: 0 14px;
         cursor: pointer;
         font: 600 0.9rem/1 system-ui, sans-serif;
+      }
+
+      .ae-yt-dialog--prominent .ae-yt-btn {
+        min-height: 48px;
+        padding: 0 20px;
+        font-size: 1rem;
       }
 
       .ae-yt-btn-secondary {
@@ -194,11 +236,22 @@
         border-color: #5a9e8c;
       }
 
+      .ae-yt-dialog--prominent .ae-yt-rec-list a {
+        font-size: 1rem;
+        padding: 14px 16px;
+      }
+
       .ae-yt-summary-note {
         font-size: 0.82rem;
         color: #9fb5aa;
         margin-top: 10px;
         white-space: pre-wrap;
+      }
+
+      .ae-yt-dialog--prominent .ae-yt-summary-note {
+        font-size: 0.98rem;
+        line-height: 1.55;
+        color: #c5d4cc;
       }
     `;
     document.documentElement.appendChild(style);
@@ -209,17 +262,29 @@
     const secondary = document.querySelector("#secondary");
     if (!btn || !secondary) return;
     const r = secondary.getBoundingClientRect();
-    if (r.width < 40 || r.height < 40) {
-      btn.style.top = "120px";
+    const bw = btn.offsetWidth || 80;
+    const bh = btn.offsetHeight || 80;
+    if (r.width < 48 || r.height < 48) {
+      btn.style.left = "auto";
       btn.style.right = "16px";
+      btn.style.top = `${Math.min(Math.max(96, window.innerHeight * 0.35), window.innerHeight - bh - 16)}px`;
+      btn.style.transform = "none";
       return;
     }
-    const top = Math.min(
-      Math.max(72, r.top + 10),
-      window.innerHeight - 56,
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const left = Math.min(
+      Math.max(8, cx - bw / 2),
+      window.innerWidth - bw - 8,
     );
+    const top = Math.min(
+      Math.max(8, cy - bh / 2),
+      window.innerHeight - bh - 8,
+    );
+    btn.style.left = `${left}px`;
     btn.style.top = `${top}px`;
-    btn.style.right = `${Math.max(8, window.innerWidth - r.right + 10)}px`;
+    btn.style.right = "auto";
+    btn.style.transform = "none";
   }
 
   function schedulePositionEye() {
@@ -237,7 +302,8 @@
     const btn = document.getElementById(TOGGLE_ID);
     if (btn) {
       btn.classList.toggle("ae-yt-eye-visible", youtubeFocusEnabled && isWatchPage());
-      btn.textContent = isBlurred ? "👁" : "🙈";
+      btn.classList.toggle("ae-yt-eye-unblurred", !isBlurred);
+      btn.innerHTML = isBlurred ? EYE_OPEN_SVG : EYE_OFF_SVG;
       btn.title = isBlurred
         ? "Show sidebar (recommendations)"
         : "Blur sidebar for focus";
@@ -267,7 +333,7 @@
     modal.className = "ae-yt-modal-overlay";
     modal.hidden = true;
     modal.innerHTML = `
-      <div class="ae-yt-dialog" role="dialog" aria-modal="true" aria-labelledby="ae-unblur-title">
+      <div class="ae-yt-dialog ae-yt-dialog--prominent" role="dialog" aria-modal="true" aria-labelledby="ae-unblur-title">
         <h3 id="ae-unblur-title">Show recommendations?</h3>
         <p>The sidebar can pull attention. Open it only if you need it.</p>
         <div class="ae-yt-actions">
@@ -298,9 +364,9 @@
     modal.className = "ae-yt-modal-overlay";
     modal.hidden = true;
     modal.innerHTML = `
-      <div class="ae-yt-dialog" role="dialog" aria-modal="true" aria-labelledby="ae-nav-title">
-        <h3 id="ae-nav-title">Switch videos?</h3>
-        <p>You have not finished this video yet. Do you still want to leave with your current progress saved?</p>
+      <div class="ae-yt-dialog ae-yt-dialog--prominent" role="dialog" aria-modal="true" aria-labelledby="ae-nav-title">
+        <h3 id="ae-nav-title">Switch to another video?</h3>
+        <p>You have not finished this one yet (under about 92% watched). Do you want to continue here, or open the new video? Your progress stays saved either way.</p>
         <div class="ae-yt-actions">
           <button type="button" class="ae-yt-btn ae-yt-btn-secondary" data-ae="stay">Stay here</button>
           <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="go">Switch video</button>
@@ -336,7 +402,9 @@
       if (n.tagName === "A" && n.href) {
         try {
           const u = new URL(n.href);
-          if (u.hostname.replace(/^www\./, "") === "youtube.com" && u.pathname === "/watch") {
+          const host = u.hostname.replace(/^www\./, "");
+          const ytHost = host === "youtube.com" || host === "m.youtube.com";
+          if (ytHost && u.pathname === "/watch") {
             const v = u.searchParams.get("v");
             if (v) return { href: n.href, videoId: v };
           }
@@ -351,9 +419,9 @@
 
   function onDocumentClickCapture(e) {
     if (!youtubeFocusEnabled || !isWatchPage()) return;
-    if (isBlurred || !isVideoNotFinished()) return;
-    const el = e.target instanceof Element ? e.target : e.target.parentElement;
-    if (!el?.closest("#secondary, #related")) return;
+    if (!isVideoNotFinished()) return;
+    if (e.button !== 0) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     const link = findWatchLinkFromTarget(e.target);
     if (!link) return;
     const current = getPlayerState().videoId || getVideoIdFromUrl();
@@ -481,11 +549,12 @@
       ? `<p class="ae-yt-summary-note">${summaryText.replace(/</g, "&lt;")}</p>`
       : "";
     modal.innerHTML = `
-      <div class="ae-yt-dialog" role="dialog" aria-modal="true" aria-labelledby="ae-fr-title">
+      <div class="ae-yt-dialog ae-yt-dialog--prominent" role="dialog" aria-modal="true" aria-labelledby="ae-fr-title">
         <h3 id="ae-fr-title">That loop felt rough</h3>
-        <p>Rewinding the same moment again and again is frustrating — your brain is asking for clarity, not failure. Pause here. Try a shorter take on the idea, or read the gist below.</p>
+        <p>Rewinding or pausing the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused for a moment — try a shorter take on the idea, or read the gist below.</p>
         <p style="font-weight:600;margin-bottom:6px">Shorter videos on similar ideas</p>
         ${recHtml}
+        <p style="font-weight:600;margin:14px 0 6px">Quick summary</p>
         ${sumHtml}
         <div class="ae-yt-actions">
           <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="ok">Okay, I’m ready</button>
@@ -527,13 +596,26 @@
     } catch {
       /* optional */
     }
+    if (!summaryText?.trim()) summaryText = FRUSTRATION_FALLBACK_SUMMARY;
     showFrustrationModal(bucketStart, recs, summaryText);
+  }
+
+  function tryTriggerFrustration(bucket, key) {
+    if (frustrationFiredBuckets.has(key)) return;
+    const rw = rewindBucketCounts.get(key) || 0;
+    const ps = pauseBucketCounts.get(key) || 0;
+    if (rw + ps >= FR_TRIGGER_COUNT) {
+      frustrationFiredBuckets.add(key);
+      void onFrustrationTrigger(bucket);
+    }
   }
 
   function resetFrustrationState() {
     lastKnownTime = 0;
     rewindBucketCounts = new Map();
+    pauseBucketCounts = new Map();
     frustrationFiredBuckets = new Set();
+    lastYtPlayerState = null;
     if (frustrationPollTimer) {
       clearInterval(frustrationPollTimer);
       frustrationPollTimer = null;
@@ -547,15 +629,28 @@
       const p = findPlayer();
       if (!p || typeof p.getCurrentTime !== "function") return;
       const t = p.getCurrentTime();
+      let state = null;
+      try {
+        if (typeof p.getPlayerState === "function") state = p.getPlayerState();
+      } catch {
+        state = null;
+      }
+      if (state != null) {
+        if (lastYtPlayerState === YT_PLAYING && state === YT_PAUSED) {
+          const bucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
+          const key = String(bucket);
+          const nextP = (pauseBucketCounts.get(key) || 0) + 1;
+          pauseBucketCounts.set(key, nextP);
+          tryTriggerFrustration(bucket, key);
+        }
+        lastYtPlayerState = state;
+      }
       if (t < lastKnownTime - FR_REWIND_DELTA) {
         const bucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
         const key = String(bucket);
         const next = (rewindBucketCounts.get(key) || 0) + 1;
         rewindBucketCounts.set(key, next);
-        if (next >= FR_TRIGGER_COUNT && !frustrationFiredBuckets.has(key)) {
-          frustrationFiredBuckets.add(key);
-          void onFrustrationTrigger(bucket);
-        }
+        tryTriggerFrustration(bucket, key);
       }
       lastKnownTime = t;
     }, 400);

@@ -97,6 +97,34 @@ export async function activateTab(tabId) {
   await reconcileWindow(tab.windowId);
 }
 
+/**
+ * Brings a hidden tab into the visible strip by swapping it with the least-recently-used
+ * visible unpinned tab (preferring not to evict the active tab), then activates it.
+ */
+export async function unhideTab(windowId, tabId) {
+  const settings = await getSettings();
+  const tabs = await chrome.tabs.query({ windowId });
+  const unpinned = tabs.filter((t) => !t.pinned);
+  const idSet = new Set(unpinned.map((t) => t.id));
+  if (!idSet.has(tabId)) return;
+
+  const computed = await computeVisibility(windowId, settings, tabs);
+  const visibleIds = computed.visibleUnpinnedIds || computed.visible.map((t) => t.id);
+  if (visibleIds.includes(tabId)) {
+    await activateTab(tabId);
+    return;
+  }
+
+  const visibleTabs = unpinned.filter((t) => visibleIds.has(t.id));
+  const activeId = unpinned.find((t) => t.active)?.id;
+  const sortedLru = sortByRecency(visibleTabs);
+  const victim = sortedLru.find((t) => t.id !== activeId) || sortedLru[sortedLru.length - 1];
+  if (!victim) return;
+
+  await swapVisibleForHidden(windowId, victim.id, tabId);
+  await activateTab(tabId);
+}
+
 export async function swapVisibleForHidden(windowId, visibleTabId, hiddenTabId) {
   const settings = await getSettings();
   const tabs = await chrome.tabs.query({ windowId });
