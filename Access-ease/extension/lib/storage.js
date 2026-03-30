@@ -1,4 +1,4 @@
-const DEFAULT_MAX_VISIBLE = 4;
+const DEFAULT_MAX_VISIBLE = 3;
 
 export async function getSettings() {
   const data = await chrome.storage.local.get([
@@ -38,4 +38,24 @@ export async function getWindowVisibleOrder(windowId) {
   const { windowVisibleOrder } = await chrome.storage.local.get("windowVisibleOrder");
   const list = (windowVisibleOrder || {})[String(windowId)];
   return Array.isArray(list) ? list.map(Number) : [];
+}
+
+export async function setWindowHiddenGroupId(windowId, groupId) {
+  const { windowHiddenGroupIds } = await chrome.storage.local.get("windowHiddenGroupIds");
+  const next = { ...(windowHiddenGroupIds || {}), [String(windowId)]: Number(groupId) };
+  await chrome.storage.local.set({ windowHiddenGroupIds: next });
+}
+
+export async function getWindowHiddenGroupId(windowId) {
+  const { windowHiddenGroupIds } = await chrome.storage.local.get("windowHiddenGroupIds");
+  const id = (windowHiddenGroupIds || {})[String(windowId)];
+  return typeof id === "number" && Number.isFinite(id) ? id : null;
+}
+
+export async function clearWindowHiddenGroupId(windowId) {
+  const { windowHiddenGroupIds } = await chrome.storage.local.get("windowHiddenGroupIds");
+  if (!windowHiddenGroupIds || !(String(windowId) in windowHiddenGroupIds)) return;
+  const next = { ...windowHiddenGroupIds };
+  delete next[String(windowId)];
+  await chrome.storage.local.set({ windowHiddenGroupIds: next });
 }

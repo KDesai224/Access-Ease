@@ -1,166 +1,277 @@
-import { getSettings, getWindowVisibleOrder, setWindowVisibleOrder } from "./storage.js";
+import {
+  getSettings,
+  getWindowHiddenGroupId,
+  setWindowHiddenGroupId,
+  clearWindowHiddenGroupId,
+} from "./storage.js";
 
-function sortByIndex(tabs) {
-  return [...tabs].sort((a, b) => a.index - b.index);
+const HIDDEN_GROUP_TITLE = "Hidden Tabs";
+const HIDDEN_GROUP_COLOR = "grey";
+const OVERFLOW_TAB_PATH = "overflow/overflow.html";
+
+function overflowUrlPrefix() {
+  return chrome.runtime.getURL(OVERFLOW_TAB_PATH);
 }
 
-function sortByRecency(tabs) {
-  return [...tabs].sort((a, b) => {
-    const ar = typeof a.lastAccessed === "number" ? a.lastAccessed : -1;
-    const br = typeof b.lastAccessed === "number" ? b.lastAccessed : -1;
-    if (br !== ar) return br - ar;
-    return a.index - b.index;
-  });
+function isOverflowTab(tab) {
+  const prefix = overflowUrlPrefix();
+  const u = tab?.url || tab?.pendingUrl || "";
+  return typeof u === "string" && u.startsWith(prefix);
 }
 
-async function computeVisibility(windowId, settings, tabs) {
-  const maxN = settings.maxVisibleTabs;
-  const pinned = tabs.filter((t) => t.pinned);
-  const unpinned = tabs.filter((t) => !t.pinned);
-  const activeId = tabs.find((t) => t.active && !t.pinned)?.id ?? null;
-  const idSet = new Set(unpinned.map((t) => t.id));
-
-  const lockedOrder = await getWindowVisibleOrder(windowId);
-  const lockedIds = (lockedOrder || []).filter((id) => idSet.has(id));
-
-  const nextVisibleIds = [];
-  const pushId = (id) => {
-    if (nextVisibleIds.includes(id) || nextVisibleIds.length >= maxN) return;
-    nextVisibleIds.push(id);
+function asTabSummary(tab) {
+  return {
+    id: tab.id,
+    title: tab.title || "Untitled tab",
+    url: tab.url || tab.pendingUrl || "",
+    favIconUrl: tab.favIconUrl || "",
+    windowId: tab.windowId,
+    index: tab.index,
+    active: Boolean(tab.active),
+    pinned: Boolean(tab.pinned),
+    groupId: typeof tab.groupId === "number" ? tab.groupId : chrome.tabGroups.TAB_GROUP_ID_NONE,
   };
-
-  for (const id of lockedIds) pushId(id);
-
-  if (activeId != null && !nextVisibleIds.includes(activeId)) {
-    nextVisibleIds.unshift(activeId);
-    if (nextVisibleIds.length > maxN) nextVisibleIds.pop();
-  }
-
-  for (const t of sortByRecency(unpinned)) {
-    if (nextVisibleIds.length >= maxN) break;
-    pushId(t.id);
-  }
-
-  const visibleIdsSet = new Set(nextVisibleIds);
-  const visible = nextVisibleIds.map((id) => unpinned.find((t) => t.id === id)).filter(Boolean);
-  const hidden = sortByIndex(unpinned).filter((t) => !visibleIdsSet.has(t.id));
-
-  return { pinned, visible, hidden, visibleUnpinnedIds: nextVisibleIds };
 }
 
-/**
- * Syncs the tab strip to the computed visible set. Uses per-tab show/hide so one bad ID
- * does not cancel the whole batch (Chrome rejects the entire array if any ID is invalid).
- */
+async function getWindowTabs(windowId) {
+  return chrome.tabs.query({ windowId });
+}
+
+async function cleanupOverflowTabs(windowId) {
+  const tabs = await getWindowTabs(windowId);
+  const overflowTabs = tabs.filter(isOverflowTab);
+  for (const t of overflowTabs) {
+    await chrome.tabs.remove(t.id).catch(() => {});
+  }
+}
+
+async function resolveHiddenGroup(windowId, tabsInWindow) {
+  const stored = await getWindowHiddenGroupId(windowId);
+  const allGroups = await chrome.tabGroups.query({ windowId }).catch(() => []);
+
+  const hiddenCandidates = allGroups.filter(
+    (g) => g.id === stored || g.title === HIDDEN_GROUP_TITLE,
+  );
+
+  if (!hiddenCandidates.length) {
+    await clearWindowHiddenGroupId(windowId);
+    return null;
+  }
+
+  const primary =
+    hiddenCandidates.find((g) => g.id === stored) ||
+    hiddenCandidates.sort((a, b) => a.id - b.id)[0];
+
+  const duplicateIds = hiddenCandidates.filter((g) => g.id !== primary.id).map((g) => g.id);
+  if (duplicateIds.length) {
+    const duplicateTabs = tabsInWindow.filter((t) => duplicateIds.includes(t.groupId));
+    if (duplicateTabs.length) {
+      await chrome.tabs
+        .group({ groupId: primary.id, tabIds: duplicateTabs.map((t) => t.id) })
+        .catch(() => {});
+    }
+  }
+
+  await chrome.tabGroups
+    .update(primary.id, {
+      title: HIDDEN_GROUP_TITLE,
+      color: HIDDEN_GROUP_COLOR,
+      collapsed: true,
+    })
+    .catch(() => {});
+
+  await setWindowHiddenGroupId(windowId, primary.id);
+  return primary.id;
+}
+
+async function ensureHiddenGroup(windowId, existingGroupId = null, seedTabId = null) {
+  if (existingGroupId != null) {
+    await chrome.tabGroups
+      .update(existingGroupId, {
+        title: HIDDEN_GROUP_TITLE,
+        color: HIDDEN_GROUP_COLOR,
+        collapsed: true,
+      })
+      .catch(() => {});
+    await setWindowHiddenGroupId(windowId, existingGroupId);
+    return existingGroupId;
+  }
+
+  if (seedTabId == null) {
+    throw new Error("Hidden group does not exist and no seed tab provided");
+  }
+  const groupId = await chrome.tabs.group({ tabIds: [seedTabId] });
+  await chrome.tabGroups.update(groupId, {
+    title: HIDDEN_GROUP_TITLE,
+    color: HIDDEN_GROUP_COLOR,
+    collapsed: true,
+  });
+
+  if (typeof groupId === "number") {
+    await setWindowHiddenGroupId(windowId, groupId);
+    return groupId;
+  }
+  throw new Error("Could not create hidden group");
+}
+
+async function classify(windowId) {
+  let tabs = await getWindowTabs(windowId);
+  const hiddenGroupId = await resolveHiddenGroup(windowId, tabs);
+  tabs = await getWindowTabs(windowId);
+
+  const overflowTabs = tabs.filter(isOverflowTab);
+  const pinned = tabs.filter((t) => t.pinned);
+  const hidden = hiddenGroupId == null ? [] : tabs.filter((t) => t.groupId === hiddenGroupId);
+  const visible = tabs.filter(
+    (t) => !t.pinned && !isOverflowTab(t) && (hiddenGroupId == null || t.groupId !== hiddenGroupId),
+  );
+
+  return {
+    tabs,
+    pinned,
+    visible,
+    hidden,
+    overflowTabs,
+    hiddenGroupId,
+  };
+}
+
+function pickVisibleTabToHide(visibleTabs, preferredAvoidTabId) {
+  const pool = visibleTabs.filter((t) => t.id !== preferredAvoidTabId);
+  if (!pool.length) return null;
+  const nonActive = pool.filter((t) => !t.active);
+  const source = nonActive.length ? nonActive : pool;
+  return [...source].sort((a, b) => b.index - a.index)[0] || null;
+}
+
 export async function reconcileWindow(windowId) {
-  const settings = await getSettings();
-  let tabs = await chrome.tabs.query({ windowId });
-  if (!tabs.length) return { visible: [], hidden: [], pinned: [] };
+  const { maxVisibleTabs } = await getSettings();
 
-  const { pinned, visible, hidden } = await computeVisibility(windowId, settings, tabs);
-  const wantVisible = new Set(visible.map((t) => t.id));
+  let state = await classify(windowId);
+  const rankedVisible = [...state.visible].sort((a, b) => a.index - b.index);
+  const activeVisible = rankedVisible.find((t) => t.active);
 
-  const canShow = typeof chrome.tabs?.show === "function";
-  const canHide = typeof chrome.tabs?.hide === "function";
-
-  tabs = await chrome.tabs.query({ windowId });
-
-  if (canShow) {
-    for (const t of tabs) {
-      if (t.pinned || !wantVisible.has(t.id) || !t.hidden) continue;
-      try {
-        await chrome.tabs.show(t.id);
-      } catch (e) {
-        console.warn("Access-Ease: tabs.show", e);
+  let shouldHide = [];
+  if (rankedVisible.length > maxVisibleTabs) {
+    if (activeVisible) {
+      const keepIds = new Set([activeVisible.id]);
+      for (const t of rankedVisible) {
+        if (keepIds.size >= maxVisibleTabs) break;
+        if (t.id === activeVisible.id) continue;
+        keepIds.add(t.id);
       }
-    }
-    tabs = await chrome.tabs.query({ windowId });
-  }
-
-  if (canHide) {
-    for (const t of tabs) {
-      if (t.pinned || wantVisible.has(t.id) || t.hidden || t.active) continue;
-      try {
-        await chrome.tabs.hide(t.id);
-      } catch (e) {
-        console.warn("Access-Ease: tabs.hide", e);
-      }
+      shouldHide = rankedVisible.filter((t) => !keepIds.has(t.id));
+    } else {
+      shouldHide = rankedVisible.slice(maxVisibleTabs);
     }
   }
 
-  return { visible, hidden, pinned };
-}
-
-export async function activateTab(tabId) {
-  const tab = await chrome.tabs.get(tabId);
-  await chrome.tabs.update(tabId, { active: true });
-  await reconcileWindow(tab.windowId);
-}
-
-/**
- * Brings a hidden tab into the visible strip by swapping it with the least-recently-used
- * visible unpinned tab (preferring not to evict the active tab), then activates it.
- */
-export async function unhideTab(windowId, tabId) {
-  const settings = await getSettings();
-  const tabs = await chrome.tabs.query({ windowId });
-  const unpinned = tabs.filter((t) => !t.pinned);
-  const idSet = new Set(unpinned.map((t) => t.id));
-  if (!idSet.has(tabId)) return;
-
-  const computed = await computeVisibility(windowId, settings, tabs);
-  const visibleIds = computed.visibleUnpinnedIds || computed.visible.map((t) => t.id);
-  if (visibleIds.includes(tabId)) {
-    await activateTab(tabId);
-    return;
+  if (shouldHide.length) {
+    const hideIds = shouldHide.map((t) => t.id);
+    let groupId = state.hiddenGroupId;
+    if (groupId == null) {
+      groupId = await ensureHiddenGroup(windowId, null, hideIds[0]);
+      const remaining = hideIds.slice(1);
+      if (remaining.length) await chrome.tabs.group({ groupId, tabIds: remaining });
+    } else {
+      await ensureHiddenGroup(windowId, groupId);
+      await chrome.tabs.group({ groupId, tabIds: hideIds });
+    }
+    await chrome.tabGroups
+      .update(groupId, { title: HIDDEN_GROUP_TITLE, color: HIDDEN_GROUP_COLOR, collapsed: true })
+      .catch(() => {});
   }
 
-  const visibleTabs = unpinned.filter((t) => visibleIds.has(t.id));
-  const activeId = unpinned.find((t) => t.active)?.id;
-  const sortedLru = sortByRecency(visibleTabs);
-  const victim = sortedLru.find((t) => t.id !== activeId) || sortedLru[sortedLru.length - 1];
-  if (!victim) return;
+  state = await classify(windowId);
 
-  await swapVisibleForHidden(windowId, victim.id, tabId);
-  await activateTab(tabId);
+  // Auto-fill visible slots when user has fewer visible tabs than the max.
+  const need = maxVisibleTabs - state.visible.length;
+  if (need > 0 && state.hidden.length) {
+    const toRestore = [...state.hidden].sort((a, b) => a.index - b.index).slice(0, need);
+    await chrome.tabs.ungroup(toRestore.map((t) => t.id)).catch(() => {});
+    state = await classify(windowId);
+  }
+
+  await cleanupOverflowTabs(windowId);
+  state = await classify(windowId);
+
+  return {
+    maxVisibleTabs,
+    pinned: state.pinned.map(asTabSummary),
+    visible: state.visible.map(asTabSummary),
+    hidden: state.hidden.map(asTabSummary),
+    overflowCount: state.overflowTabs.length,
+  };
 }
 
 export async function swapVisibleForHidden(windowId, visibleTabId, hiddenTabId) {
-  const settings = await getSettings();
-  const tabs = await chrome.tabs.query({ windowId });
-  const unpinned = tabs.filter((t) => !t.pinned);
-  const ids = new Set(unpinned.map((t) => t.id));
-  if (!ids.has(visibleTabId) || !ids.has(hiddenTabId)) return;
+  const state = await classify(windowId);
+  const visibleTab = state.visible.find((t) => t.id === visibleTabId);
+  const hiddenTab = state.hidden.find((t) => t.id === hiddenTabId);
+  if (!visibleTab || !hiddenTab) return;
 
-  const computed = await computeVisibility(windowId, settings, tabs);
-  const currentSlotOrder = computed.visibleUnpinnedIds || computed.visible.map((t) => t.id);
+  const groupId = await ensureHiddenGroup(windowId, state.hiddenGroupId);
+  const targetIndex = visibleTab.index;
 
-  let locked = await getWindowVisibleOrder(windowId);
-  locked = (locked || []).filter((id) => ids.has(id));
-  if (!locked.length) locked = currentSlotOrder;
+  await chrome.tabs.group({ groupId, tabIds: [visibleTab.id] });
+  await chrome.tabs.ungroup([hiddenTab.id]);
+  await chrome.tabs.move(hiddenTab.id, { index: targetIndex });
+  await chrome.tabs.update(hiddenTab.id, { active: true }).catch(() => {});
 
-  let idx = locked.indexOf(visibleTabId);
-  if (idx === -1) {
-    locked = currentSlotOrder;
-    idx = locked.indexOf(visibleTabId);
-  }
-  if (idx === -1) return;
-
-  const nextLocked = [...locked];
-  nextLocked[idx] = hiddenTabId;
-  await setWindowVisibleOrder(
-    windowId,
-    nextLocked.filter((id) => ids.has(id)).slice(0, settings.maxVisibleTabs),
-  );
   await reconcileWindow(windowId);
 }
 
-export async function getSnapshot(windowId) {
-  const settings = await getSettings();
-  const tabs = await chrome.tabs.query({ windowId });
-  if (!tabs.length) {
-    return { maxVisibleTabs: settings.maxVisibleTabs, pinned: [], visible: [], hidden: [] };
+export async function unhideTab(windowId, tabId) {
+  const { maxVisibleTabs } = await getSettings();
+  const state = await classify(windowId);
+
+  const hiddenTab = state.hidden.find((t) => t.id === tabId);
+  if (!hiddenTab) {
+    await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+    await reconcileWindow(windowId);
+    return;
   }
-  const { pinned, visible, hidden } = await computeVisibility(windowId, settings, tabs);
-  return { maxVisibleTabs: settings.maxVisibleTabs, pinned, visible, hidden };
+
+  if (state.visible.length < maxVisibleTabs) {
+    await chrome.tabs.ungroup([tabId]);
+    await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+    await reconcileWindow(windowId);
+    return;
+  }
+
+  const victim = pickVisibleTabToHide(state.visible, tabId);
+  if (!victim) {
+    await chrome.tabs.ungroup([tabId]);
+    await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+    await reconcileWindow(windowId);
+    return;
+  }
+
+  await swapVisibleForHidden(windowId, victim.id, tabId);
+}
+
+export async function activateTab(tabId) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab) return;
+
+  if (tab.pinned) return;
+
+  const state = await classify(tab.windowId);
+  const hidden = state.hidden.some((t) => t.id === tabId);
+  if (hidden) {
+    await unhideTab(tab.windowId, tabId);
+  }
+}
+
+export async function getSnapshot(windowId) {
+  const { maxVisibleTabs } = await getSettings();
+  const state = await classify(windowId);
+
+  return {
+    maxVisibleTabs,
+    pinned: state.pinned.map(asTabSummary),
+    visible: state.visible.map(asTabSummary),
+    hidden: state.hidden.map(asTabSummary),
+    overflowCount: state.overflowTabs.length,
+  };
 }

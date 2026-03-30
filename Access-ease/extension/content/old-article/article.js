@@ -6,21 +6,68 @@
     bionicActive: false,
     rulerActive: false,
     highlighterActive: false,
+    annotationMode: false,
+    annotations: [],
     fontSize: 16, // px
     lineHeight: 1.6,
     rulerWidth: 40, // px
     rulerPointerY: null,
+    pendingAnnotationRange: null,
+    pendingAnnotationText: "",
     hasUserScrolled: false,
     completionShown: false,
   };
 
   // --- Detect article-like pages ---
   function isArticlePage() {
+    const url = location.hostname + location.pathname;
+
+    // Exclude known product/shop/marketing domains and paths
+    const excludePatterns = [
+      /apple\.com/i,
+      /amazon\./i,
+      /shop\./i,
+      /store\./i,
+      /\/shop/i,
+      /\/store/i,
+      /\/product/i,
+      /\/products\//i,
+      /\/collection/i,
+      /\/cart/i,
+      /\/checkout/i,
+      /stripe\.com/i,
+      /figma\.com/i,
+      /notion\.so/i,
+      /linear\.app/i,
+    ];
+    if (excludePatterns.some(p => p.test(url))) return false;
+
+    // Strong signals it IS an article/news page
     if (document.querySelector("article")) return true;
-    const paragraphs = document.querySelectorAll("p");
-    let totalText = 0;
-    paragraphs.forEach((p) => (totalText += p.textContent.length));
-    return paragraphs.length > 3 && totalText > 1000;
+    if (document.querySelector("[itemprop='articleBody'], [itemprop='Article']")) return true;
+
+    const articleSelectors = [
+      ".article-body", ".post-content", ".entry-content", ".article-content",
+      ".story-body", ".article__body", ".post-body", ".content-body",
+      ".newsarticle", ".ArticleBody", ".article__content", ".story__body",
+    ];
+    if (articleSelectors.some(s => document.querySelector(s))) return true;
+
+    // Check Open Graph type
+    const ogType = document.querySelector("meta[property='og:type']")?.content || "";
+    if (ogType === "article" || ogType === "news") return true;
+
+    // Last resort: lots of paragraph text AND has a byline/date (news-like)
+    const hasAuthor = document.querySelector("[rel='author'], .author, .byline, [itemprop='author']");
+    const hasDate   = document.querySelector("time, .date, .published, [itemprop='datePublished']");
+    if (hasAuthor || hasDate) {
+      const paragraphs = document.querySelectorAll("p");
+      let totalText = 0;
+      paragraphs.forEach(p => (totalText += p.textContent.length));
+      if (paragraphs.length > 3 && totalText > 600) return true;
+    }
+
+    return false;
   }
 
   // --- Build the Ease-Bar ---
@@ -68,6 +115,14 @@
             </div>
           </div>
           <button class="ae-btn" id="ae-highlight-btn">Highlighter</button>
+          <div class="ae-annotation-wrap">
+            <button class="ae-btn" id="ae-annotation-btn">Annotations</button>
+            <div class="ae-popover ae-annotation-popover" id="ae-annotation-popover">
+              <p class="ae-annotation-help">Select article text, then add a note. Notes are saved for this page.</p>
+              <div class="ae-annotation-list" id="ae-annotation-list"></div>
+              <button class="ae-btn ae-annotation-clear" id="ae-clear-annotations-btn" type="button">Clear all notes</button>
+            </div>
+          </div>
         </div>
       </div>
       <div id="ae-reading-progress">
@@ -90,15 +145,26 @@
     dimBottom.id = "ae-dim-bottom";
     document.body.appendChild(dimBottom);
 
+    const annotationComposer = document.createElement("div");
+    annotationComposer.id = "ae-annotation-composer";
+    annotationComposer.innerHTML = `
+      <div class="ae-annotation-composer-head">Add note</div>
+      <textarea id="ae-annotation-text" class="ae-annotation-text" rows="4" placeholder="What did you want to remember or ask?"></textarea>
+      <div class="ae-annotation-actions">
+        <button class="ae-btn ae-annotation-cancel" id="ae-annotation-cancel" type="button">Cancel</button>
+        <button class="ae-btn ae-annotation-save" id="ae-annotation-save" type="button">Save note</button>
+      </div>
+    `;
+    document.body.appendChild(annotationComposer);
+
     const completionPopup = document.createElement("div");
     completionPopup.id = "ae-completion-popup";
     completionPopup.innerHTML = `
       <div class="ae-completion-backdrop" id="ae-completion-backdrop"></div>
       <div class="ae-completion-card" role="dialog" aria-modal="true" aria-labelledby="ae-completion-title">
         <div class="ae-completion-icon">🏆</div>
-        <h3 id="ae-completion-title">Reading Complete!</h3>
-        <p>Great focus! You finished the article.</p>
-        <button class="ae-completion-close" id="ae-completion-close">Continue</button>
+        <h3 id="ae-completion-title">Reading complete!</h3>
+        <p>Great focus — loading your next break game…</p>
       </div>
     `;
     document.body.appendChild(completionPopup);
@@ -111,6 +177,7 @@
 
     bindEvents();
     initReadingProgress();
+    void hydrateAnnotations();
   }
 
   // --- Reading Progress ---
@@ -137,6 +204,13 @@
   function showCompletionPopup() {
     const popup = document.getElementById("ae-completion-popup");
     popup.classList.add("ae-completion-visible");
+    // Auto-launch next game in rotation after a short delay
+    setTimeout(() => {
+      hideCompletionPopup();
+      if (typeof window.AE_showArticleGamePrompt === "function") {
+        window.AE_showArticleGamePrompt(null);
+      }
+    }, 1200);
   }
 
   function hideCompletionPopup() {
@@ -268,6 +342,7 @@
 
   // --- Highlighter ---
   function onMouseUpHighlight() {
+    if (state.annotationMode) return;
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) return;
 
@@ -312,6 +387,212 @@
     });
   }
 
+  // --- Annotations ---
+  function getAnnotationStorageKey() {
+    return `ae_annotations:${location.origin}${location.pathname}${location.search}`;
+  }
+
+  function annotationSnippet(text) {
+    const t = String(text || "").replace(/\s+/g, " ").trim();
+    if (!t) return "";
+    return t.length > 120 ? `${t.slice(0, 117)}...` : t;
+  }
+
+  async function persistAnnotations() {
+    try {
+      if (typeof chrome === "undefined" || !chrome.storage?.local) return;
+      const key = getAnnotationStorageKey();
+      await chrome.storage.local.set({ [key]: state.annotations });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function hydrateAnnotations() {
+    try {
+      if (typeof chrome === "undefined" || !chrome.storage?.local) return;
+      const key = getAnnotationStorageKey();
+      const data = await chrome.storage.local.get([key]);
+      const raw = Array.isArray(data[key]) ? data[key] : [];
+      state.annotations = raw
+        .filter((a) => a && typeof a.id === "string")
+        .map((a) => ({
+          id: a.id,
+          note: String(a.note || "").trim(),
+          quote: String(a.quote || "").trim(),
+          createdAt: Number(a.createdAt || Date.now()),
+        }));
+      renderAnnotations();
+    } catch {
+      state.annotations = [];
+      renderAnnotations();
+    }
+  }
+
+  function findAnnotationAnchors(annotationId) {
+    return Array.from(
+      document.querySelectorAll(`.ae-annotation-anchor[data-ae-annotation-id="${annotationId}"]`),
+    );
+  }
+
+  function setComposerVisible(visible) {
+    const composer = document.getElementById("ae-annotation-composer");
+    if (!composer) return;
+    composer.classList.toggle("ae-visible", visible);
+    if (!visible) {
+      state.pendingAnnotationRange = null;
+      state.pendingAnnotationText = "";
+      const textarea = document.getElementById("ae-annotation-text");
+      if (textarea) textarea.value = "";
+    }
+  }
+
+  function positionComposerAtSelection(range) {
+    const rect = range.getBoundingClientRect();
+    const composer = document.getElementById("ae-annotation-composer");
+    if (!composer) return;
+    const width = 300;
+    const pad = 10;
+    const left = Math.min(
+      window.innerWidth - width - pad,
+      Math.max(pad, rect.left + window.scrollX),
+    );
+    const top = Math.max(pad, rect.bottom + window.scrollY + 8);
+    composer.style.left = `${left}px`;
+    composer.style.top = `${top}px`;
+  }
+
+  function highlightAnnotationCard(annotationId) {
+    const row = document.querySelector(`.ae-annotation-item[data-ae-id="${annotationId}"]`);
+    if (!row) return;
+    row.classList.add("ae-annotation-item-active");
+    row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTimeout(() => row.classList.remove("ae-annotation-item-active"), 1200);
+  }
+
+  function scrollToAnnotation(annotationId) {
+    const anchors = findAnnotationAnchors(annotationId);
+    if (anchors.length > 0) {
+      anchors[0].scrollIntoView({ behavior: "smooth", block: "center" });
+      anchors[0].classList.add("ae-annotation-flash");
+      setTimeout(() => anchors[0].classList.remove("ae-annotation-flash"), 1200);
+      highlightAnnotationCard(annotationId);
+      return;
+    }
+    const annotation = state.annotations.find((a) => a.id === annotationId);
+    if (annotation?.quote) {
+      try {
+        window.find(annotation.quote, false, false, true, false, false, false);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function removeAnnotation(annotationId) {
+    const anchors = findAnnotationAnchors(annotationId);
+    anchors.forEach((anchor) => {
+      const parent = anchor.parentNode;
+      anchor.replaceWith(document.createTextNode(anchor.textContent || ""));
+      parent?.normalize?.();
+    });
+    state.annotations = state.annotations.filter((a) => a.id !== annotationId);
+    renderAnnotations();
+    void persistAnnotations();
+  }
+
+  function renderAnnotations() {
+    const list = document.getElementById("ae-annotation-list");
+    const clearBtn = document.getElementById("ae-clear-annotations-btn");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!state.annotations.length) {
+      const empty = document.createElement("p");
+      empty.className = "ae-annotation-empty";
+      empty.textContent = "No notes yet. Select text and click Annotations.";
+      list.appendChild(empty);
+      if (clearBtn) clearBtn.disabled = true;
+      return;
+    }
+    if (clearBtn) clearBtn.disabled = false;
+    state.annotations
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .forEach((annotation) => {
+        const row = document.createElement("div");
+        row.className = "ae-annotation-item";
+        row.dataset.aeId = annotation.id;
+
+        const quote = document.createElement("button");
+        quote.type = "button";
+        quote.className = "ae-annotation-quote";
+        quote.textContent = annotationSnippet(annotation.quote) || "View note location";
+        quote.addEventListener("click", () => scrollToAnnotation(annotation.id));
+
+        const note = document.createElement("p");
+        note.className = "ae-annotation-note";
+        note.textContent = annotation.note || "No note text";
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "ae-annotation-remove";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", () => removeAnnotation(annotation.id));
+
+        row.appendChild(quote);
+        row.appendChild(note);
+        row.appendChild(remove);
+        list.appendChild(row);
+      });
+  }
+
+  function createAnnotationAnchor(range, annotationId) {
+    const anchor = document.createElement("span");
+    anchor.className = "ae-annotation-anchor";
+    anchor.dataset.aeAnnotationId = annotationId;
+    anchor.setAttribute("tabindex", "0");
+    anchor.setAttribute("role", "button");
+    anchor.setAttribute("aria-label", "Article annotation");
+    try {
+      range.surroundContents(anchor);
+    } catch {
+      const frag = range.extractContents();
+      anchor.appendChild(frag);
+      range.insertNode(anchor);
+    }
+    anchor.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      highlightAnnotationCard(annotationId);
+    });
+    anchor.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        highlightAnnotationCard(annotationId);
+      }
+    });
+  }
+
+  function onMouseUpAnnotation() {
+    if (!state.annotationMode) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    if (range.collapsed) return;
+    const containerEl =
+      range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+    if (containerEl?.closest("#access-ease-bar, #ae-annotation-composer")) return;
+
+    const selectedText = selection.toString().replace(/\s+/g, " ").trim();
+    if (!selectedText || selectedText.length < 3) return;
+    state.pendingAnnotationRange = range.cloneRange();
+    state.pendingAnnotationText = selectedText;
+    positionComposerAtSelection(range);
+    setComposerVisible(true);
+  }
+
   // --- Events ---
   function bindEvents() {
     const bionicBtn = document.getElementById("ae-bionic-btn");
@@ -319,8 +600,13 @@
     const rulerPopover = document.getElementById("ae-ruler-popover");
     const typeBtn = document.getElementById("ae-type-btn");
     const highlightBtn = document.getElementById("ae-highlight-btn");
+    const annotationBtn = document.getElementById("ae-annotation-btn");
+    const annotationPopover = document.getElementById("ae-annotation-popover");
     const typePopover = document.getElementById("ae-type-popover");
-    const completionClose = document.getElementById("ae-completion-close");
+    const annotationSave = document.getElementById("ae-annotation-save");
+    const annotationCancel = document.getElementById("ae-annotation-cancel");
+    const annotationText = document.getElementById("ae-annotation-text");
+    const clearAnnotationsBtn = document.getElementById("ae-clear-annotations-btn");
     const completionBackdrop = document.getElementById("ae-completion-backdrop");
 
     bionicBtn.addEventListener("click", () => {
@@ -354,6 +640,70 @@
       highlightBtn.classList.toggle("ae-active", state.highlighterActive);
       if (state.highlighterActive) enableHighlighter();
       else disableHighlighter();
+    });
+
+    annotationBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.annotationMode = !state.annotationMode;
+      annotationBtn.classList.toggle("ae-active", state.annotationMode);
+      annotationPopover.classList.toggle("ae-popover-visible", state.annotationMode);
+      if (!state.annotationMode) setComposerVisible(false);
+    });
+
+    document.addEventListener("mouseup", onMouseUpAnnotation);
+
+    annotationSave.addEventListener("click", async () => {
+      const note = String(annotationText?.value || "").trim();
+      const quote = state.pendingAnnotationText;
+      if (!state.pendingAnnotationRange || !quote) {
+        setComposerVisible(false);
+        return;
+      }
+      if (!note) {
+        annotationText?.focus();
+        return;
+      }
+
+      const annotationId =
+        (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : null) ||
+        `ae-note-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+      createAnnotationAnchor(state.pendingAnnotationRange, annotationId);
+      state.annotations.push({
+        id: annotationId,
+        quote,
+        note,
+        createdAt: Date.now(),
+      });
+      renderAnnotations();
+      await persistAnnotations();
+      setComposerVisible(false);
+      window.getSelection()?.removeAllRanges();
+    });
+
+    annotationCancel.addEventListener("click", () => {
+      setComposerVisible(false);
+      window.getSelection()?.removeAllRanges();
+    });
+
+    clearAnnotationsBtn.addEventListener("click", () => {
+      if (!state.annotations.length) return;
+      state.annotations.forEach((a) => {
+        findAnnotationAnchors(a.id).forEach((anchor) => {
+          const parent = anchor.parentNode;
+          anchor.replaceWith(document.createTextNode(anchor.textContent || ""));
+          parent?.normalize?.();
+        });
+      });
+      state.annotations = [];
+      renderAnnotations();
+      void persistAnnotations();
+      setComposerVisible(false);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setComposerVisible(false);
     });
 
     // Close popover on outside click
@@ -403,7 +753,6 @@
       applyTypography();
     });
 
-    completionClose.addEventListener("click", hideCompletionPopup);
     completionBackdrop.addEventListener("click", hideCompletionPopup);
   }
 

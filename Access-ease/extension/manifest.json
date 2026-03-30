@@ -1,16 +1,30 @@
 {
   "manifest_version": 3,
   "name": "Access-Ease",
-  "version": "0.1.2",
-  "description": "Calmer browsing: collapse extra tabs, clear focus, ADHD-friendly controls.",
-  "permissions": ["tabs", "tabHide", "storage", "sidePanel", "alarms", "windows"],
-  "host_permissions": ["http://127.0.0.1:3847/*", "http://localhost:3847/*"],
+  "version": "0.9.5",
+  "description": "Calmer browsing: focus tools, ADHD-friendly controls, AI video features.",
+  "permissions": [
+    "tabs",
+    "storage",
+    "sidePanel",
+    "alarms",
+    "windows",
+    "tabGroups",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:3847/*",
+    "http://localhost:3847/*",
+    "https://*/*",
+    "http://*/*"
+  ],
   "background": {
     "service_worker": "background/service-worker.js",
     "type": "module"
   },
   "action": {
-    "default_title": "Access-Ease — tab focus"
+    "default_title": "Access-Ease"
   },
   "side_panel": {
     "default_path": "sidepanel/sidepanel.html"
@@ -21,36 +35,129 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://www.google.com/search*", "*://www.bing.com/search*", "*://duckduckgo.com/*"],
-      "js": ["content/search-focus.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/declutter.js"
+      ],
       "run_at": "document_idle"
     },
     {
       "matches": [
-        "*://youtube.com/watch*",
-        "*://www.youtube.com/watch*",
-        "*://m.youtube.com/watch*"
+        "http://*/*",
+        "https://*/*"
       ],
-      "js": ["content/youtube-focus.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": ["<all_urls>"],
-      "css": ["content/old-article/article.css"],
-      "js": ["content/old-article/article.js"],
+      "js": [
+        "content/dynamic-static.js"
+      ],
       "run_at": "document_idle"
     },
     {
       "matches": [
-        "*://youtube.com/watch*",
-        "*://www.youtube.com/watch*",
-        "*://m.youtube.com/watch*"
+        "http://*/*",
+        "https://*/*"
       ],
-      "js": ["content/whereami/whereAmI.bundle.js"],
-      "css": ["content/whereami/widget.css"],
+      "js": [
+        "content/games/bubble-pop.js",
+        "content/games/dino-game.js",
+        "content/games/color-sort.js",
+        "content/games/game-launcher.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "css": [
+        "content/old-article/article.css"
+      ],
+      "js": [
+        "content/old-article/article.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.google.com/search*",
+        "*://www.bing.com/search*",
+        "*://duckduckgo.com/*"
+      ],
+      "js": [
+        "content/search-focus.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://youtube.com/*",
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "content/youtube-focus.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://youtube.com/*",
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "content/whereami/whereAmI.bundle.js"
+      ],
+      "css": [
+        "content/whereami/widget.css"
+      ],
       "run_at": "document_idle",
-      "all_frames": false,
-      "world": "ISOLATED"
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "*://youtube.com/*",
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "content/whereami-quiz/whereAmI.bundle.js"
+      ],
+      "css": [
+        "content/whereami-quiz/widget.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "*://instagram.com/*",
+        "*://www.instagram.com/*",
+        "*://facebook.com/*",
+        "*://www.facebook.com/*",
+        "*://twitter.com/*",
+        "*://www.twitter.com/*",
+        "*://x.com/*",
+        "*://www.x.com/*",
+        "*://tiktok.com/*",
+        "*://www.tiktok.com/*",
+        "*://reddit.com/*",
+        "*://www.reddit.com/*",
+        "*://snapchat.com/*",
+        "*://www.snapchat.com/*",
+        "*://threads.net/*",
+        "*://www.threads.net/*",
+        "*://pinterest.com/*",
+        "*://www.pinterest.com/*",
+        "*://linkedin.com/*",
+        "*://www.linkedin.com/*"
+      ],
+      "js": [
+        "content/social-block.js"
+      ],
+      "run_at": "document_start"
     }
   ]
 }

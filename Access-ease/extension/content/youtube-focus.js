@@ -9,7 +9,8 @@
   const COMPLETION_RATIO = 0.92;
   const FR_SEGMENT_SEC = 20;
   const FR_REWIND_DELTA = 1;
-  const FR_TRIGGER_COUNT = 3;
+  const FR_TRIGGER_REWINDS = 4;
+  const FR_LONG_PAUSE_MS = 12000;
   const YT_PLAYING = 1;
 
   const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`;
@@ -25,7 +26,6 @@
   let positionRaf = null;
   let lastKnownTime = 0;
   let rewindBucketCounts = new Map();
-  let pauseBucketCounts = new Map();
   let frustrationFiredBuckets = new Set();
   let frustrationPollTimer = null;
   let pendingNavHref = null;
@@ -544,24 +544,34 @@
             .join("")}</ul>`
         : "<p>No shorter suggestions found in the sidebar — a quick walk might help reset focus.</p>";
     const sumHtml = summaryText
-      ? `<p class="ae-yt-summary-note">${summaryText.replace(/</g, "&lt;")}</p>`
+      ? `<div class="ae-yt-summary-note"><span class="ae-yt-summary-icon">💬</span>${summaryText.replace(/</g, "&lt;")}</div>`
       : "";
     modal.innerHTML = `
       <div class="ae-yt-dialog ae-yt-dialog--prominent" role="dialog" aria-modal="true" aria-labelledby="ae-fr-title">
-        <h3 id="ae-fr-title">That loop felt rough</h3>
-        <p>Rewinding or pausing the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused for a moment — try a shorter take on the idea, or read the gist below.</p>
+        <div class="ae-yt-dialog-header">
+          <h3 id="ae-fr-title">That loop felt rough</h3>
+          <button type="button" class="ae-yt-close-btn" data-ae="dismiss" aria-label="Dismiss">✕</button>
+        </div>
+        <p>Rewinding or pausing the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused — try a shorter take on the idea, or read the gist below.</p>
         <p style="font-weight:600;margin-bottom:6px">Shorter videos on similar ideas</p>
         ${recHtml}
         <p style="font-weight:600;margin:14px 0 6px">Quick summary</p>
         ${sumHtml}
         <div class="ae-yt-actions">
-          <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="ok">Okay, I’m ready</button>
+          <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="ok">Okay, I'm ready</button>
         </div>
       </div>
     `;
     modal.hidden = false;
     modal.querySelector('[data-ae="ok"]').addEventListener("click", () => {
       modal.hidden = true;
+    });
+    modal.querySelector('[data-ae="dismiss"]').addEventListener("click", () => {
+      modal.hidden = true;
+    });
+    // Also close on overlay backdrop click
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.hidden = true;
     });
   }
 
@@ -598,11 +608,10 @@
     showFrustrationModal(bucketStart, recs, summaryText);
   }
 
-  function tryTriggerFrustration(bucket, key) {
+  function tryTriggerFrustration(bucket, key, { longPause = false } = {}) {
     if (frustrationFiredBuckets.has(key)) return;
     const rw = rewindBucketCounts.get(key) || 0;
-    const ps = pauseBucketCounts.get(key) || 0;
-    if (rw + ps >= FR_TRIGGER_COUNT) {
+    if (rw >= FR_TRIGGER_REWINDS || longPause) {
       frustrationFiredBuckets.add(key);
       void onFrustrationTrigger(bucket);
     }
@@ -611,7 +620,6 @@
   function resetFrustrationState() {
     lastKnownTime = 0;
     rewindBucketCounts = new Map();
-    pauseBucketCounts = new Map();
     frustrationFiredBuckets = new Set();
     if (frustrationPollTimer) {
       clearInterval(frustrationPollTimer);
@@ -631,6 +639,8 @@
     resetFrustrationState();
     if (!youtubeFocusEnabled || !isWatchPage()) return;
     let wasPaused = true;
+    let pauseStartedAtMs = 0;
+    let pauseBucket = null;
     let firstTick = true;
     frustrationPollTimer = window.setInterval(() => {
       const v = findMainVideo();
@@ -658,15 +668,31 @@
       if (firstTick) {
         firstTick = false;
         wasPaused = paused;
+        if (paused && !ended) {
+          pauseStartedAtMs = Date.now();
+          pauseBucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
+        }
         lastKnownTime = t;
         return;
       }
 
       if (!wasPaused && paused && !ended) {
-        const bucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
-        const key = String(bucket);
-        pauseBucketCounts.set(key, (pauseBucketCounts.get(key) || 0) + 1);
-        tryTriggerFrustration(bucket, key);
+        pauseStartedAtMs = Date.now();
+        pauseBucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
+      }
+
+      if (wasPaused && !paused) {
+        pauseStartedAtMs = 0;
+        pauseBucket = null;
+      }
+
+      if (paused && !ended && pauseStartedAtMs > 0 && pauseBucket !== null) {
+        if (Date.now() - pauseStartedAtMs >= FR_LONG_PAUSE_MS) {
+          const key = String(pauseBucket);
+          tryTriggerFrustration(pauseBucket, key, { longPause: true });
+          pauseStartedAtMs = 0;
+          pauseBucket = null;
+        }
       }
       wasPaused = paused;
 
@@ -738,12 +764,14 @@
       document.documentElement.classList.remove(BLUR_ROOT_CLASS);
       if (observer) observer.disconnect();
       observer = null;
+      stopIdleWatcher();
       return;
     }
     if (!youtubeFocusEnabled) {
       document.documentElement.classList.remove(BLUR_ROOT_CLASS);
       if (observer) observer.disconnect();
       observer = null;
+      stopIdleWatcher();
       return;
     }
 
@@ -756,6 +784,8 @@
     reconnectObserver();
     attachNavGuard();
     startFrustrationWatcher();
+    startIdleWatcher();
+    injectCaptionsOverlay();
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -772,6 +802,122 @@
     resetFrustrationState();
     void setupForPage();
   });
+
+  // ─────────────────────────────────────────────────────────────
+  //  IDLE PAUSE — pause after 15s of no interaction
+  // ─────────────────────────────────────────────────────────────
+  const IDLE_TIMEOUT_MS = 15000;
+  const IDLE_MODAL_ID   = "ae-yt-idle-modal";
+  let   idleTimer       = null;
+  let   idleListenersOn = false;
+  const IDLE_EVENTS     = ["mousemove", "keydown", "mousedown", "touchstart", "scroll"];
+
+  function findMainVideoForIdle() {
+    return (
+      document.querySelector("video.html5-main-video") ||
+      document.querySelector("#movie_player video") ||
+      document.querySelector("video")
+    );
+  }
+
+  function resetIdleTimer() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(onIdleTimeout, IDLE_TIMEOUT_MS);
+  }
+
+  function onIdleTimeout() {
+    const p = findPlayer();
+    const html5 = findMainVideoForIdle();
+    let playing = false;
+    if (p && typeof p.getPlayerState === "function") {
+      try { playing = p.getPlayerState() === YT_PLAYING; } catch { playing = false; }
+    } else if (html5) {
+      playing = !html5.paused && !html5.ended;
+    }
+    if (!playing) return;
+    try { p?.pauseVideo?.(); } catch {}
+    try { html5?.pause?.(); } catch {}
+    let modal = document.getElementById(IDLE_MODAL_ID);
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = IDLE_MODAL_ID;
+      modal.className = "ae-yt-modal-overlay";
+      modal.innerHTML = `
+        <div class="ae-yt-dialog ae-yt-dialog--prominent" role="dialog" aria-modal="true" aria-labelledby="ae-idle-title">
+          <h3 id="ae-idle-title">Still there?</h3>
+          <p>Video paused — no activity for 15 seconds.</p>
+          <div class="ae-yt-actions">
+            <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="resume">▶ Resume</button>
+          </div>
+        </div>`;
+      modal.querySelector('[data-ae="resume"]').addEventListener("click", () => {
+        modal.hidden = true;
+        try { findPlayer()?.playVideo?.(); } catch {}
+        try { findMainVideoForIdle()?.play?.(); } catch {}
+        resetIdleTimer();
+      });
+      document.body.appendChild(modal);
+    }
+    modal.hidden = false;
+  }
+
+  function stopIdleWatcher() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if (idleListenersOn) {
+      IDLE_EVENTS.forEach((ev) =>
+        document.removeEventListener(ev, resetIdleTimer, { passive: true }),
+      );
+      idleListenersOn = false;
+    }
+    const modal = document.getElementById(IDLE_MODAL_ID);
+    if (modal) modal.hidden = true;
+  }
+
+  function startIdleWatcher() {
+    if (!idleListenersOn) {
+      idleListenersOn = true;
+      IDLE_EVENTS.forEach((ev) =>
+        document.addEventListener(ev, resetIdleTimer, { passive: true }),
+      );
+    }
+    resetIdleTimer();
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  //  CAPTIONS OVERLAY — mirror YouTube's own captions, styled
+  // ─────────────────────────────────────────────────────────────
+  const CAPTIONS_ID = "ae-yt-captions";
+  let captionsObserver = null;
+
+  function injectCaptionsOverlay() {
+    if (document.getElementById(CAPTIONS_ID)) return;
+    const overlay = document.createElement("div");
+    overlay.id = CAPTIONS_ID;
+    overlay.style.cssText = [
+      "position:fixed","bottom:90px","left:50%","transform:translateX(-50%)",
+      "z-index:2147483630","pointer-events:none","max-width:70vw","text-align:center",
+      "font:600 1.1rem/1.4 system-ui,sans-serif",
+      "color:#fff","text-shadow:0 1px 6px #000,0 0 12px #000",
+      "background:rgba(0,0,0,.6)","border-radius:8px",
+      "padding:6px 14px","opacity:0","transition:opacity .2s",
+    ].join(";");
+    document.body.appendChild(overlay);
+    const update = () => {
+      const seg = document.querySelector(".ytp-caption-segment");
+      const text = seg?.textContent?.trim() || "";
+      overlay.textContent = text;
+      overlay.style.opacity = text ? "1" : "0";
+    };
+    if (captionsObserver) captionsObserver.disconnect();
+    captionsObserver = new MutationObserver(update);
+    const tryAttach = () => {
+      const container = document.querySelector(".ytp-caption-window-container");
+      if (container) { captionsObserver.observe(container, { childList:true, subtree:true, characterData:true }); update(); }
+      else setTimeout(tryAttach, 1000);
+    };
+    tryAttach();
+  }
 
   void setupForPage();
 })();

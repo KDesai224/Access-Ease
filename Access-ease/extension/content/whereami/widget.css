@@ -5,7 +5,7 @@
  * Positioned as a floating overlay, unobtrusive when not in use.
  */
 
-#whereami-widget {
+ #whereami-widget {
   position: fixed;
   bottom: 20px;
   right: 20px;

@@ -381,29 +381,25 @@ class ClaudeSummaryProvider {
  
   function init() {
     if (document.getElementById(WIDGET_ID)) return;
-    const adapter = VideoAdapterFactory.create();
-    if (!adapter) { setTimeout(init, 400); return; }
- 
+    // Show widget immediately — get adapter lazily when button is clicked
     chrome.storage.local.get('claudeApiKey', ({ claudeApiKey }) => {
       provider = ClaudeSummaryProvider.fromKey(claudeApiKey || '');
-      whereAmI = new WhereAmI(adapter, { onSummaryReady: showSummary, onError: showError });
       injectWidget();
       wireEvents();
- 
-      const getVideoId = () => {
-        const urlId = new URLSearchParams(window.location.search).get('v');
-        if (urlId) return urlId;
-        const info = adapter.getVideoInfo();
-        return info.videoId || '';
-      };
- 
-      const videoId = getVideoId();
-      if (videoId) {
-        prefetchTranscript(videoId);
-      } else {
-        console.warn('[WhereAmI] No videoId found in URL or adapter.');
-      }
+      // Try to get adapter and prefetch transcript in background
+      tryPrefetch();
     });
+  }
+
+  function tryPrefetch() {
+    const adapter = VideoAdapterFactory.create();
+    if (adapter) {
+      whereAmI = new WhereAmI(adapter, { onSummaryReady: showSummary, onError: showError });
+      const videoId = new URLSearchParams(window.location.search).get('v') || '';
+      if (videoId) prefetchTranscript(videoId);
+    } else {
+      setTimeout(tryPrefetch, 800);
+    }
   }
  
   async function prefetchTranscript(videoId) {
@@ -467,6 +463,13 @@ class ClaudeSummaryProvider {
       btn.addEventListener('click', async () => {
         panel.setAttribute('aria-hidden', 'true');
  
+        // Get adapter lazily if not ready yet
+        if (!whereAmI) {
+          const adapter = VideoAdapterFactory.create();
+          if (!adapter) { showError('Video player not ready yet. Try again in a moment.'); return; }
+          whereAmI = new WhereAmI(adapter, { onSummaryReady: showSummary, onError: showError });
+        }
+
         const request = whereAmI.buildRequest(btn.dataset.id);
         if (!request) return;
  
@@ -549,9 +552,9 @@ class ClaudeSummaryProvider {
   });
  
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', () => setTimeout(init, 1000));
   } else {
-    init();
+    setTimeout(init, 1000);
   }
  
 })();
