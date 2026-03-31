@@ -41,7 +41,17 @@
     const seenSrc = new Set();
     const candidates = [];
 
-    Array.from(document.images).forEach(img => {
+    // Only look inside the main content area, not the whole page
+    const mainEl =
+      document.querySelector('article, main, [role="main"], [itemprop="articleBody"], .article-body, .post-content, .entry-content, .story-body') ||
+      document.body;
+
+    Array.from(mainEl.querySelectorAll('img')).forEach(img => {
+      // Skip if the image is inside a nav, aside, ad, or widget
+      if (isNav(img)) return;
+      const inAd = !!img.closest('[class*="ad"], [id*="ad"], [class*="promo"], [class*="sponsor"], [class*="widget"], [class*="related"], [class*="recommend"], [class*="sidebar"], [class*="shop"], [class*="product"], [class*="commerce"]');
+      if (inAd) return;
+
       const src = img.currentSrc || img.src || img.dataset.src || img.dataset.lazySrc || '';
       if (!src || src.startsWith('data:') || seenSrc.has(src)) return;
       if (/logo|icon|avatar|badge|sprite|pixel|tracking|1x1|blank|svg|spinner|loader|placeholder/i.test(src)) return;
@@ -50,14 +60,13 @@
       const h = img.naturalHeight || img.offsetHeight || parseInt(img.getAttribute('height') || '0');
       if (w < 150 || h < 100) return;
 
-      // Skip if aspect ratio is too wide/thin (likely a banner or spacer)
-      if (w > 0 && h > 0 && (w / h > 6 || h / w > 5)) return;
+      // Skip banners and spacers
+      if (w > 0 && h > 0 && (w / h > 5 || h / w > 5)) return;
 
       seenSrc.add(src);
       candidates.push({ src, alt: img.alt || '', w, h });
     });
 
-    // Sort largest first
     candidates.sort((a, b) => (b.w * b.h) - (a.w * a.h));
     return candidates;
   }
