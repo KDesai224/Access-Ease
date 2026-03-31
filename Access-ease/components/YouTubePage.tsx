@@ -1,15 +1,15 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { AlertTriangle, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Bell, Play, X } from "lucide-react";
+import { AlertTriangle, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Bell, Play, X, BookOpen, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface YouTubePageProps {
   accessEaseOn: boolean;
+  ytFocusEnabled?: boolean;
   highlightStep?: number;
 }
 
-// Granular transcript chunks — each chunk is a short phrase with real start (seconds) + duration
 interface TranscriptChunk {
   text: string;
   start: number;
@@ -97,9 +97,45 @@ const RECOMMENDED = [
   { title: "But what is GPT? Visual intro to transformers", channel: "3Blue1Brown", views: "9.8M views", ago: "1 year ago", thumb: "💡", videoIdx: -1 },
 ];
 
-const IDLE_THRESHOLD = 15000;
+// Mock quiz questions for the demo
+const QUIZ_QUESTIONS = [
+  {
+    question: "What does each neuron's activation represent in the input layer?",
+    options: [
+      "The pixel's grayscale value between 0 and 1",
+      "The colour of the pixel in RGB",
+      "The position of the pixel on screen",
+      "The predicted digit class",
+    ],
+    answerIndex: 0,
+    answerTimestamp: 24,
+    explanation: "Each neuron in the input layer holds a number between 0 and 1 representing the grayscale brightness of its corresponding pixel in the 28×28 image.",
+  },
+  {
+    question: "How many input neurons does the network start with?",
+    options: ["512", "1024", "784", "256"],
+    answerIndex: 2,
+    answerTimestamp: 30,
+    explanation: "A 28×28 pixel image has 784 pixels total, so the network starts with 784 input neurons — one per pixel.",
+  },
+  {
+    question: "What is the term for the number stored inside a neuron?",
+    options: ["Weight", "Bias", "Activation", "Gradient"],
+    answerIndex: 2,
+    answerTimestamp: 37,
+    explanation: "The number stored inside a neuron is called its activation. A high activation means the neuron is 'lit up'.",
+  },
+];
 
-const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
+const IDLE_THRESHOLD = 15000;
+const QUIZ_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes — use shorter for demo
+const QUIZ_INTERVAL_DEMO_MS = 30 * 1000; // 30s in demo so testers can see it
+const REWIND_THRESHOLD = 4;
+const LONG_PAUSE_MS = 12000;
+
+const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }: YouTubePageProps) => {
+  const focusActive = accessEaseOn && ytFocusEnabled;
+
   const [currentVideoIdx, setCurrentVideoIdx] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
@@ -109,10 +145,28 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
   const [sidebarUnblurred, setSidebarUnblurred] = useState(false);
   const [switchPrompt, setSwitchPrompt] = useState<number | null>(null);
   const [playerReady, setPlayerReady] = useState(false);
+
+  // Where Am I?
+  const [showWhereAmI, setShowWhereAmI] = useState(false);
+
+  // Pop Quiz
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [currentQuizIdx, setCurrentQuizIdx] = useState(0);
+  const [quizAnswered, setQuizAnswered] = useState<number | null>(null);
+  const [quizCorrect, setQuizCorrect] = useState(false);
+
+  // Frustration interceptor
+  const [showFrustration, setShowFrustration] = useState(false);
+  const [rewindCount, setRewindCount] = useState(0);
+  const [frustrationFired, setFrustrationFired] = useState(false);
+  const lastTimeRef = useRef(0);
+  const pauseStartRef = useRef<number | null>(null);
+
   const playerRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const lastInteraction = useRef(Date.now());
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const quizTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const currentVideo = VIDEOS[currentVideoIdx];
   const currentTranscript = TRANSCRIPTS[currentVideo.id] || [];
@@ -130,10 +184,7 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
         events: {
           onReady: () => setPlayerReady(true),
           onStateChange: (e: any) => {
-            // YT.PlayerState.ENDED === 0
-            if (e.data === 0) {
-              setVideoEnded(true);
-            }
+            if (e.data === 0) setVideoEnded(true);
           },
         },
       });
@@ -153,44 +204,92 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, []);
 
-  // When video changes, load new video
+  // When video changes
   useEffect(() => {
     if (playerReady && playerRef.current?.loadVideoById) {
       playerRef.current.loadVideoById(currentVideo.id);
       setCurrentTime(0);
       setVideoEnded(false);
       setSidebarUnblurred(false);
+      setRewindCount(0);
+      setFrustrationFired(false);
+      lastTimeRef.current = 0;
     }
   }, [currentVideoIdx, playerReady]);
 
   // Auto-unblur sidebar when video ends
   useEffect(() => {
-    if (videoEnded && accessEaseOn) {
-      setSidebarUnblurred(true);
-    }
-  }, [videoEnded, accessEaseOn]);
+    if (videoEnded && focusActive) setSidebarUnblurred(true);
+  }, [videoEnded, focusActive]);
 
-  // Poll current time + duration
+  // Poll current time + duration + rewind detection + long pause detection
   useEffect(() => {
-    if (!playerReady || !accessEaseOn) {
+    if (!playerReady || !focusActive) {
       if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
       return;
     }
     pollRef.current = setInterval(() => {
-      if (playerRef.current?.getCurrentTime) {
-        setCurrentTime(playerRef.current.getCurrentTime());
+      if (!playerRef.current) return;
+
+      const t = playerRef.current.getCurrentTime?.() ?? 0;
+      const d = playerRef.current.getDuration?.() ?? 0;
+      const state = playerRef.current.getPlayerState?.() ?? -1;
+
+      setCurrentTime(t);
+      if (d > 0) setVideoDuration(d);
+
+      // Rewind detection: if time jumped back by more than 1s
+      if (lastTimeRef.current > 0 && t < lastTimeRef.current - 1 && !frustrationFired) {
+        setRewindCount((prev) => {
+          const next = prev + 1;
+          if (next >= REWIND_THRESHOLD) {
+            setShowFrustration(true);
+            setFrustrationFired(true);
+          }
+          return next;
+        });
       }
-      if (playerRef.current?.getDuration) {
-        const d = playerRef.current.getDuration();
-        if (d > 0) setVideoDuration(d);
+      lastTimeRef.current = t;
+
+      // Long pause detection: state 2 = paused
+      if (state === 2) {
+        if (pauseStartRef.current === null) {
+          pauseStartRef.current = Date.now();
+        } else if (!frustrationFired && Date.now() - pauseStartRef.current > LONG_PAUSE_MS) {
+          setShowFrustration(true);
+          setFrustrationFired(true);
+          pauseStartRef.current = null;
+        }
+      } else {
+        pauseStartRef.current = null;
       }
-    }, 100);
+    }, 250);
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [playerReady, accessEaseOn]);
+  }, [playerReady, focusActive, frustrationFired]);
+
+  // Quiz timer — fires every 30s in demo (would be 5min in real extension)
+  useEffect(() => {
+    if (!focusActive || !playerReady) {
+      if (quizTimerRef.current) { clearInterval(quizTimerRef.current); quizTimerRef.current = null; }
+      return;
+    }
+    quizTimerRef.current = setInterval(() => {
+      // Only show if not already showing another modal
+      setShowQuiz((prev) => {
+        if (prev) return prev;
+        playerRef.current?.pauseVideo?.();
+        setCurrentQuizIdx((i) => (i + 1) % QUIZ_QUESTIONS.length);
+        setQuizAnswered(null);
+        setQuizCorrect(false);
+        return true;
+      });
+    }, QUIZ_INTERVAL_DEMO_MS);
+    return () => { if (quizTimerRef.current) clearInterval(quizTimerRef.current); };
+  }, [focusActive, playerReady]);
 
   // Idle detection
   useEffect(() => {
-    if (!accessEaseOn || !playerReady) return;
+    if (!focusActive || !playerReady) return;
     const check = setInterval(() => {
       if (Date.now() - lastInteraction.current > IDLE_THRESHOLD) {
         playerRef.current?.pauseVideo?.();
@@ -207,21 +306,19 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
       window.removeEventListener("keydown", reset);
       window.removeEventListener("click", reset);
     };
-  }, [accessEaseOn, playerReady]);
+  }, [focusActive, playerReady]);
 
   const handleInteraction = useCallback(() => {
     lastInteraction.current = Date.now();
     if (showIdleWarning) setShowIdleWarning(false);
   }, [showIdleWarning]);
 
-  // Find the active transcript chunk based on real getCurrentTime()
   const activeChunkIdx = currentTranscript.findIndex(
     (c) => currentTime >= c.start && currentTime < c.start + c.duration
   );
 
   const renderCaptionChunks = () => {
     if (activeChunkIdx === -1) return null;
-    // Show a window of chunks around the active one for context
     const windowStart = Math.max(0, activeChunkIdx - 2);
     const windowEnd = Math.min(currentTranscript.length, activeChunkIdx + 4);
     const visibleChunks = currentTranscript.slice(windowStart, windowEnd);
@@ -249,7 +346,7 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
   const progressPercent = videoDuration > 0 ? Math.min(Math.round((currentTime / videoDuration) * 100), 100) : 0;
 
   const handleRecommendedClick = (vid: typeof RECOMMENDED[0]) => {
-    if (accessEaseOn && !videoEnded) {
+    if (focusActive && !videoEnded) {
       setSwitchPrompt(vid.videoIdx);
     } else {
       if (vid.videoIdx >= 0) setCurrentVideoIdx(vid.videoIdx);
@@ -257,15 +354,248 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
   };
 
   const confirmSwitch = () => {
-    if (switchPrompt !== null && switchPrompt >= 0) {
-      setCurrentVideoIdx(switchPrompt);
-    }
+    if (switchPrompt !== null && switchPrompt >= 0) setCurrentVideoIdx(switchPrompt);
     setSwitchPrompt(null);
   };
 
+  const handleQuizAnswer = (idx: number) => {
+    if (quizAnswered !== null) return;
+    const correct = idx === QUIZ_QUESTIONS[currentQuizIdx].answerIndex;
+    setQuizAnswered(idx);
+    setQuizCorrect(correct);
+  };
+
+  const handleSeekToAnswer = () => {
+    const ts = QUIZ_QUESTIONS[currentQuizIdx].answerTimestamp;
+    playerRef.current?.seekTo?.(ts, true);
+    setShowQuiz(false);
+    playerRef.current?.playVideo?.();
+  };
+
+  const closeQuiz = () => {
+    setShowQuiz(false);
+    playerRef.current?.playVideo?.();
+  };
+
+  const closeFrustration = () => {
+    setShowFrustration(false);
+    setRewindCount(0);
+  };
+
+  // ── Where Am I? modal ──────────────────────────────────────────
+  const renderWhereAmI = () => {
+    if (!showWhereAmI) return null;
+    return (
+      <div className="absolute inset-0 z-[10002] flex items-center justify-center bg-black/70">
+        <div className="bg-card rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-border mx-4">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-7 h-7 rounded-full bg-[#0747a1] flex items-center justify-center flex-shrink-0">
+              <span className="text-white text-xs font-bold">◇</span>
+            </div>
+            <h3 className="font-bold text-foreground text-sm">Where Am I? — Recap</h3>
+            <button onClick={() => setShowWhereAmI(false)} className="ml-auto text-muted-foreground hover:text-foreground">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="mb-3">
+            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+              <span>Progress</span>
+              <span className="font-bold text-foreground">{progressPercent}%</span>
+            </div>
+            <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-[#0747a1] rounded-full transition-all" style={{ width: `${progressPercent}%` }} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground leading-relaxed mb-3">
+            <strong className="text-foreground">So far:</strong> The video introduces neural networks — each neuron holds a number called its <em>activation</em>, representing pixel brightness. A 28×28 image feeds into 784 input neurons. The goal is to understand how layers of these neurons transform raw pixel values into recognised digits.
+          </p>
+          <p className="text-[11px] text-[#0747a1] font-medium mb-4">
+            💡 Try rewinding 30s and watching at 0.75× speed if you feel lost.
+          </p>
+          <button
+            onClick={() => setShowWhereAmI(false)}
+            className="w-full py-2 rounded-xl bg-[#0747a1] text-white text-sm font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
+          >
+            Got it, keep watching
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  // ── Pop Quiz modal ─────────────────────────────────────────────
+  const renderQuiz = () => {
+    if (!showQuiz) return null;
+    const q = QUIZ_QUESTIONS[currentQuizIdx];
+    return (
+      <div className="absolute inset-0 z-[10003] flex items-center justify-center bg-black/75">
+        <div className="bg-card rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-border mx-4">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-7 h-7 rounded-full bg-[#0747a1] flex items-center justify-center flex-shrink-0">
+              <Brain className="w-3.5 h-3.5 text-white" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground text-sm">Pop Quiz</h3>
+              <p className="text-[10px] text-muted-foreground">Video paused — answer to continue</p>
+            </div>
+          </div>
+
+          <p className="text-sm font-medium text-foreground mb-4 leading-snug">{q.question}</p>
+
+          <div className="space-y-2 mb-4">
+            {q.options.map((opt, i) => {
+              let style = "border-border text-foreground hover:bg-muted";
+              if (quizAnswered !== null) {
+                if (i === q.answerIndex) style = "border-[#0747a1] bg-[#0747a1]/10 text-[#0747a1] font-semibold";
+                else if (i === quizAnswered && !quizCorrect) style = "border-red-400 bg-red-50 text-red-600";
+                else style = "border-border text-muted-foreground opacity-50";
+              }
+              return (
+                <button
+                  key={i}
+                  onClick={() => handleQuizAnswer(i)}
+                  disabled={quizAnswered !== null}
+                  className={cn(
+                    "w-full text-left px-3 py-2.5 rounded-xl border text-xs transition-colors",
+                    style
+                  )}
+                >
+                  <span className="font-bold mr-2">{["A", "B", "C", "D"][i]}.</span>
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+
+          {quizAnswered !== null && (
+            <div className={cn(
+              "rounded-xl p-3 mb-4 text-xs",
+              quizCorrect ? "bg-[#0747a1]/10 border border-[#0747a1]/30" : "bg-red-50 border border-red-200"
+            )}>
+              <p className={cn("font-semibold mb-1", quizCorrect ? "text-[#0747a1]" : "text-red-600")}>
+                {quizCorrect ? "✅ Correct!" : "❌ Not quite"}
+              </p>
+              <p className="text-muted-foreground leading-relaxed">{q.explanation}</p>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            {quizAnswered !== null && !quizCorrect && (
+              <button
+                onClick={handleSeekToAnswer}
+                className="flex-1 py-2 rounded-xl border border-[#0747a1] text-[#0747a1] text-xs font-medium hover:bg-[#0747a1]/10 transition-colors"
+              >
+                ⏪ Take me there ({q.answerTimestamp}s)
+              </button>
+            )}
+            {quizAnswered !== null && (
+              <button
+                onClick={closeQuiz}
+                className="flex-1 py-2 rounded-xl bg-[#0747a1] text-white text-xs font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
+              >
+                Continue watching
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ── Frustration interceptor modal ──────────────────────────────
+  const renderFrustration = () => {
+    if (!showFrustration) return null;
+    return (
+      <div className="absolute inset-0 z-[10004] flex items-center justify-center bg-black/75">
+        <div className="bg-card rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-border mx-4">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground text-sm">Looks like you're stuck</h3>
+              <p className="text-[10px] text-muted-foreground">Access-Ease noticed some rewinding</p>
+            </div>
+            <button onClick={closeFrustration} className="ml-auto text-muted-foreground hover:text-foreground">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4">
+            <p className="text-xs text-amber-800 leading-relaxed">
+              Getting stuck on a concept is completely normal — it doesn't mean you're not getting it. Dense ideas often need a few passes.
+            </p>
+          </div>
+
+          <p className="text-xs text-muted-foreground leading-relaxed mb-4">
+            <strong className="text-foreground">This part of the video</strong> is likely covering how pixel values map to neuron activations — one of the core ideas that everything else builds on. It's worth taking a moment here.
+          </p>
+
+          <div className="space-y-2">
+            <button
+              onClick={() => { playerRef.current?.pauseVideo?.(); closeFrustration(); }}
+              className="w-full py-2.5 rounded-xl bg-[#0747a1] text-white text-xs font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
+            >
+              ☕ Take a short break
+            </button>
+            <button
+              onClick={() => { playerRef.current?.setPlaybackRate?.(0.75); closeFrustration(); playerRef.current?.playVideo?.(); }}
+              className="w-full py-2.5 rounded-xl border border-[#0747a1] text-[#0747a1] text-xs font-medium hover:bg-[#0747a1]/10 transition-colors"
+            >
+              🐢 Switch to 0.75× speed
+            </button>
+            <button
+              onClick={closeFrustration}
+              className="w-full py-2.5 rounded-xl border border-border text-muted-foreground text-xs font-medium hover:bg-muted transition-colors"
+            >
+              I'm fine, keep going
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ── Switch confirmation dialog ─────────────────────────────────
+  const renderSwitchDialog = () => {
+    if (switchPrompt === null) return null;
+    return (
+      <div className="absolute inset-0 z-[10001] flex items-center justify-center bg-black/60">
+        <div className="bg-card rounded-2xl p-6 max-w-sm shadow-2xl border border-border mx-4 text-center">
+          <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center mx-auto mb-3">
+            <AlertTriangle className="w-5 h-5 text-amber-500" />
+          </div>
+          <h3 className="font-bold text-foreground mb-1">Switch video?</h3>
+          <p className="text-sm text-muted-foreground mb-2">
+            You're <span className="font-bold text-foreground">{progressPercent}%</span> through the current video.
+          </p>
+          <p className="text-sm text-muted-foreground mb-5">Are you sure you want to switch?</p>
+          <div className="w-full h-2 bg-muted rounded-full mb-5 overflow-hidden">
+            <div className="h-full bg-[#0747a1] rounded-full transition-all" style={{ width: `${progressPercent}%` }} />
+          </div>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={() => setSwitchPrompt(null)}
+              className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-muted transition-colors"
+            >
+              Stay
+            </button>
+            <button
+              onClick={confirmSwitch}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-[#0747a1] text-white hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
+            >
+              Yes, switch
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ── Sidebar ────────────────────────────────────────────────────
   const renderSidePanel = (blurred: boolean) => (
     <div data-onboarding="youtube-sidebar" className={cn("w-64 flex-shrink-0 space-y-3 relative", highlightStep === 7 && "onboarding-highlight")}>
-      {accessEaseOn && (
+      {focusActive && (
         <div className="flex items-center justify-between mb-1">
           <h3 className="text-sm font-bold text-foreground">Recommended</h3>
           <button
@@ -274,7 +604,7 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
               "text-[10px] px-2 py-0.5 rounded-full border transition-colors",
               sidebarUnblurred
                 ? "bg-muted text-muted-foreground border-border"
-                : "bg-teal-600 text-teal-600-foreground border-teal-600"
+                : "bg-[#0747a1] text-white border-[#0747a1]"
             )}
           >
             {sidebarUnblurred ? "Re-blur" : "👁 Unblur"}
@@ -283,11 +613,7 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
       )}
       <div className={cn(blurred && "blur-[4px] opacity-40 pointer-events-none", "transition-all space-y-3")}>
         {RECOMMENDED.filter((_, i) => i !== currentVideoIdx).map((vid, i) => (
-          <div
-            key={i}
-            onClick={() => handleRecommendedClick(vid)}
-            className="flex gap-2 cursor-pointer group"
-          >
+          <div key={i} onClick={() => handleRecommendedClick(vid)} className="flex gap-2 cursor-pointer group">
             <div className="w-40 h-24 rounded-xl bg-gradient-to-br from-[hsl(217_89%_51%/0.15)] to-[hsl(250_80%_60%/0.1)] flex-shrink-0 flex items-center justify-center border border-[hsl(0,0%,88%)] overflow-hidden relative">
               <span className="text-2xl">{vid.thumb}</span>
               <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20">
@@ -304,52 +630,15 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
       </div>
       {blurred && (
         <div className="text-center py-2">
-          <p className="text-xs text-teal-600 font-medium">🛡 Distracting content hidden</p>
+          <p className="text-xs text-[#0747a1] font-medium">🛡 Distracting content hidden</p>
           <p className="text-[10px] text-muted-foreground">Stay focused on your current video</p>
         </div>
       )}
     </div>
   );
 
-  // Switch confirmation dialog with progress %
-  const renderSwitchDialog = () => {
-    if (switchPrompt === null) return null;
-    return (
-      <div className="absolute inset-0 z-[10001] flex items-center justify-center bg-black/60">
-        <div className="bg-card rounded-2xl p-6 max-w-sm shadow-2xl border border-border mx-4 text-center">
-          <div className="w-10 h-10 rounded-full bg-[hsl(45_90%_50%)/0.15] flex items-center justify-center mx-auto mb-3">
-            <AlertTriangle className="w-5 h-5 text-[hsl(45,90%,50%)]" />
-          </div>
-          <h3 className="font-bold text-foreground mb-1">Switch video?</h3>
-          <p className="text-sm text-muted-foreground mb-2">
-            You're <span className="font-bold text-foreground">{progressPercent}%</span> through the current video.
-          </p>
-          <p className="text-sm text-muted-foreground mb-5">Are you sure you want to switch?</p>
-          {/* Progress bar */}
-          <div className="w-full h-2 bg-muted rounded-full mb-5 overflow-hidden">
-            <div className="h-full bg-teal-600 rounded-full transition-all" style={{ width: `${progressPercent}%` }} />
-          </div>
-          <div className="flex gap-3 justify-center">
-            <button
-              onClick={() => setSwitchPrompt(null)}
-              className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-accent transition-colors"
-            >
-              Stay
-            </button>
-            <button
-              onClick={confirmSwitch}
-              className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              Yes, switch
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Normal layout (extension OFF)
-  if (!accessEaseOn) {
+  // ── Normal layout (focus OFF) ──────────────────────────────────
+  if (!focusActive) {
     return (
       <div className="h-full overflow-y-auto bg-[hsl(0,0%,98%)] relative" onClick={handleInteraction}>
         <div className="flex gap-6 p-4 max-w-[1200px] mx-auto">
@@ -401,14 +690,29 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
     );
   }
 
-  // Extension ON layout
+  // ── Focus layout (focus ON) ────────────────────────────────────
   return (
     <div className="h-full overflow-y-auto relative" onClick={handleInteraction}>
       {renderSwitchDialog()}
+      {renderWhereAmI()}
+      {renderQuiz()}
+      {renderFrustration()}
+
       <div className="flex gap-4 p-4">
         <div className="flex-1 min-w-0">
           <div ref={containerRef} className="relative bg-black rounded-xl overflow-hidden aspect-video mb-3 shadow-md">
             <div id="yt-player" className="absolute inset-0 w-full h-full" />
+
+            {/* Where Am I? button */}
+            {focusActive && playerReady && (
+              <button
+                onClick={() => setShowWhereAmI(true)}
+                style={{ zIndex: 9998 }}
+                className="absolute bottom-3 right-3 bg-[#0747a1] hover:bg-[#90cbf9] hover:text-[#0747a1] text-white text-[11px] font-bold px-3 py-1.5 rounded-full shadow-lg transition-colors flex items-center gap-1.5"
+              >
+                <span>◇</span> Where Am I?
+              </button>
+            )}
 
             {showCaptions && (
               <div className="absolute bottom-4 left-0 right-0 text-center pointer-events-none" style={{ zIndex: 9999 }}>
@@ -423,12 +727,12 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
             {showIdleWarning && (
               <div className="absolute inset-0 bg-black/80 flex items-center justify-center" style={{ zIndex: 10000 }}>
                 <div className="bg-card rounded-2xl p-6 max-w-sm text-center shadow-2xl border border-border mx-4">
-                  <AlertTriangle className="w-10 h-10 text-[hsl(45,90%,50%)] mx-auto mb-3" />
+                  <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
                   <h3 className="font-bold text-foreground mb-1">Still watching?</h3>
                   <p className="text-sm text-muted-foreground mb-4">Video paused due to inactivity.</p>
                   <button
                     onClick={() => { setShowIdleWarning(false); playerRef.current?.playVideo?.(); handleInteraction(); }}
-                    className="bg-primary text-primary-foreground px-6 py-2 rounded-lg text-sm font-medium hover:bg-primary/90"
+                    className="bg-[#0747a1] text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
                   >
                     Continue Watching
                   </button>
@@ -441,16 +745,17 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
           <p className="text-xs text-muted-foreground mb-4">{currentVideo.views} · {currentVideo.ago} · {currentVideo.channel}</p>
 
           {videoEnded && (
-            <div className="bg-teal-600/10 border border-teal-600/30 rounded-xl p-3 mb-4 text-center">
-              <p className="text-sm font-semibold text-teal-600">✅ Video complete!</p>
+            <div className="bg-[#0747a1]/10 border border-[#0747a1]/30 rounded-xl p-3 mb-4 text-center">
+              <p className="text-sm font-semibold text-[#0747a1]">✅ Video complete!</p>
               <p className="text-xs text-muted-foreground">Sidebar unblurred — explore recommended videos</p>
             </div>
           )}
 
-          <div className="bg-secondary rounded-xl border border-border p-3 mb-4 flex items-center justify-between">
+          {/* Captions toggle row */}
+          <div className="bg-secondary rounded-xl border border-border p-3 mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-md bg-teal-600 flex items-center justify-center">
-                <span className="text-teal-600-foreground text-[10px] font-black">AE</span>
+              <div className="w-5 h-5 rounded-md bg-[#0747a1] flex items-center justify-center">
+                <span className="text-white text-[10px] font-black">AE</span>
               </div>
               <div>
                 <span className="text-sm font-bold text-foreground">Synced Caption Highlights</span>
@@ -459,18 +764,21 @@ const YouTubePage = ({ accessEaseOn, highlightStep = 0 }: YouTubePageProps) => {
             </div>
             <button
               onClick={() => setShowCaptions(!showCaptions)}
-              className={cn("w-10 h-6 rounded-full transition-colors relative", showCaptions ? "bg-teal-600" : "bg-muted")}
+              className={cn("w-10 h-6 rounded-full transition-colors relative", showCaptions ? "bg-[#0747a1]" : "bg-muted")}
             >
               <div className={cn("absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform shadow-sm", showCaptions ? "left-[18px]" : "left-0.5")} />
             </button>
           </div>
 
-          <p className="text-[11px] text-muted-foreground italic">
-            ⏱ Idle pause: Video pauses after 15s of no interaction
-          </p>
+          {/* Feature hints */}
+          <div className="space-y-1">
+            <p className="text-[11px] text-muted-foreground">⏱ Idle pause after 15s of no interaction</p>
+            <p className="text-[11px] text-muted-foreground">🧠 Pop quiz every 5 min to check comprehension</p>
+            <p className="text-[11px] text-muted-foreground">😤 Rewind {REWIND_THRESHOLD}× in one section triggers frustration support</p>
+          </div>
         </div>
 
-        {renderSidePanel(!sidebarUnblurred)}
+        {renderSidePanel(focusActive && !sidebarUnblurred)}
       </div>
     </div>
   );

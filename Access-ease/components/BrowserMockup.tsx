@@ -45,6 +45,8 @@ const createTab = (
   contentId,
 });
 
+
+
 const BrowserMockup = () => {
   const [tabs, setTabs] = useState<Tab[]>([
     { id: "tab-0", title: "New Tab", url: "", isActive: true, isHidden: false, contentType: "newtab" },
@@ -59,6 +61,13 @@ const BrowserMockup = () => {
   const [bookmarksVisible, setBookmarksVisible] = useState(true);
   const [showAds, setShowAds] = useState(false);
   const [hiddenMenuOpen, setHiddenMenuOpen] = useState(false);
+  const [socialBlockEnabled, setSocialBlockEnabled] = useState(true);
+  const [ytFocusEnabled, setYtFocusEnabled] = useState(true);
+  const [maxVisibleTabs, setMaxVisibleTabs] = useState(MAX_VISIBLE_TABS);
+  const [simplifiedViewActive, setSimplifiedViewActive] = useState(false);
+  const [showSocialBlockOverlay, setShowSocialBlockOverlay] = useState(false);
+  const [socialSnoozedUntil, setSocialSnoozedUntil] = useState(0);
+  
 
   // Onboarding state
   const [showOnboarding, setShowOnboarding] = useState(true);
@@ -71,15 +80,15 @@ const BrowserMockup = () => {
   const getVisibleTabs = useCallback(() => {
     const nonHidden = tabs.filter((t) => !t.isHidden);
     if (!accessEaseOn) return nonHidden;
-    if (nonHidden.length <= MAX_VISIBLE_TABS) return nonHidden;
+    if (nonHidden.length <= maxVisibleTabs) return nonHidden;
     const activeIdx = nonHidden.findIndex((t) => t.isActive);
     const visible = new Set<number>();
     visible.add(activeIdx);
-    for (let i = nonHidden.length - 1; i >= 0 && visible.size < MAX_VISIBLE_TABS; i--) {
+    for (let i = nonHidden.length - 1; i >= 0 && visible.size < maxVisibleTabs; i--) {
       visible.add(i);
     }
     return nonHidden.filter((_, i) => visible.has(i));
-  }, [tabs, accessEaseOn]);
+  }, [tabs, accessEaseOn, maxVisibleTabs]);
 
   const visibleTabs = getVisibleTabs();
 
@@ -151,13 +160,25 @@ const BrowserMockup = () => {
     }
   }, [onboardingStep, showOnboarding]);
 
+  const SOCIAL_DOMAINS = ["instagram", "facebook", "twitter", "x.com", "tiktok", "reddit", "snapchat", "threads", "pinterest", "linkedin"];
+
+const BrowserMockup = () => {
+
   const activateTab = useCallback(
     (id: string) => {
       setTabs((prev) => prev.map((t) => ({ ...t, isActive: t.id === id })));
       const tab = tabs.find((t) => t.id === id);
-      if (tab) setAddressValue(tab.url);
+      if (tab) {
+        setAddressValue(tab.url);
+        if (socialBlockEnabled && accessEaseOn) {
+          const isSocial = SOCIAL_DOMAINS.some((d) => tab.url.includes(d));
+          if (isSocial && Date.now() > socialSnoozedUntil) {
+            setShowSocialBlockOverlay(true);
+          }
+        }
+      }
     },
-    [tabs]
+    [tabs, socialBlockEnabled, accessEaseOn, socialSnoozedUntil]
   );
 
   const addTab = useCallback(() => {
@@ -284,6 +305,7 @@ const BrowserMockup = () => {
     if (accessEaseOn) {
       setTabs((prev) => prev.map((t) => ({ ...t, isHidden: false })));
       setBookmarksVisible(true);
+      setSimplifiedViewActive(false);
       if (activeTab?.contentType === "article") {
         setShowAds(true);
       }
@@ -293,6 +315,10 @@ const BrowserMockup = () => {
     setAccessEaseOn((prev) => !prev);
     setExtensionOpen(false);
   };
+
+  const handleChangeMaxTabs = useCallback((delta: number) => {
+    setMaxVisibleTabs((prev) => Math.min(8, Math.max(1, prev + delta)));
+  }, []);
 
   const hiddenByLimitCount = accessEaseOn
     ? Math.max(0, tabs.filter((t) => !t.isHidden).length - visibleTabs.length)
@@ -361,7 +387,7 @@ const BrowserMockup = () => {
                   title={`${allHiddenTabs.length} hidden tab${allHiddenTabs.length > 1 ? "s" : ""}`}
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  <span className="absolute -top-0.5 -right-0.5 bg-teal-600 text-white text-[9px] font-bold rounded-full w-3.5 h-3.5 flex items-center justify-center">
+                  <span className="absolute -top-0.5 -right-0.5 bg-[#0747a1] text-white text-[9px] font-bold rounded-full w-3.5 h-3.5 flex items-center justify-center">
                     {allHiddenTabs.length}
                   </span>
                 </button>
@@ -439,7 +465,7 @@ const BrowserMockup = () => {
               className={cn(
                 "p-1 rounded-full transition-all",
                 accessEaseOn
-                  ? "shadow-[0_0_10px_rgba(20,184,166,0.5)]"
+                  ? "shadow-[0_0_10px_rgba(7,71,161,0.4)]"
                   : "hover:bg-muted",
                 showOnboarding && [2,4,6].includes(onboardingStep)
                   ? "onboarding-highlight"
@@ -460,6 +486,17 @@ const BrowserMockup = () => {
               onClose={() => setExtensionOpen(false)}
               bookmarksVisible={bookmarksVisible}
               onToggleBookmarks={() => setBookmarksVisible((p) => !p)}
+              socialBlockEnabled={socialBlockEnabled}
+              onToggleSocialBlock={() => setSocialBlockEnabled((p) => !p)}
+              ytFocusEnabled={ytFocusEnabled}
+              onToggleYtFocus={() => setYtFocusEnabled((p) => !p)}
+              maxVisibleTabs={maxVisibleTabs}
+              onChangeMaxTabs={handleChangeMaxTabs}
+              hiddenTabs={allHiddenTabs}
+              onUnhideTab={unhideTab}
+              simplifiedViewActive={simplifiedViewActive}
+              onToggleSimplifiedView={() => setSimplifiedViewActive((p) => !p)}
+              currentContentType={activeTab?.contentType ?? "newtab"}
             />
           </div>
           <button className="p-1.5 rounded-full hover:bg-muted text-muted-foreground mr-2">
@@ -516,14 +553,67 @@ const BrowserMockup = () => {
           />
         )}
 
-        {activeTab?.contentType === "article" && (
-          <ArticlePage contentId={activeTab.contentId || "ai-2025"} accessEaseOn={accessEaseOn} highlightStep={showOnboarding ? onboardingStep : 0} />
+{activeTab?.contentType === "article" && (
+          <ArticlePage
+            contentId={activeTab.contentId || "ai-2025"}
+            accessEaseOn={accessEaseOn}
+            highlightStep={showOnboarding ? onboardingStep : 0}
+            simplifiedView={simplifiedViewActive}
+          />
         )}
 
-        {activeTab?.contentType === "youtube" && <YouTubePage accessEaseOn={accessEaseOn} highlightStep={showOnboarding ? onboardingStep : 0} />}
+        {activeTab?.contentType === "youtube" && (
+          <YouTubePage
+            accessEaseOn={accessEaseOn}
+            ytFocusEnabled={ytFocusEnabled}
+            highlightStep={showOnboarding ? onboardingStep : 0}
+          />
+        )}
 
         {activeTab?.contentType === "dynamic-site" && activeTab?.contentId === "apple" && (
-          <AppleWebsitePage accessEaseOn={accessEaseOn} highlightStep={showOnboarding ? onboardingStep : 0} />
+          <AppleWebsitePage
+            accessEaseOn={accessEaseOn || simplifiedViewActive}
+            highlightStep={showOnboarding ? onboardingStep : 0}
+          />
+        )}
+
+        {/* Social Block Overlay */}
+        {showSocialBlockOverlay && (
+          <div className="absolute inset-0 z-50 bg-[#f7f7f5] flex flex-col items-center justify-center p-6">
+            <div className="max-w-sm w-full text-center bg-white rounded-2xl border border-border shadow-lg p-8">
+              <div className="w-12 h-12 rounded-full bg-[#0747a1]/10 flex items-center justify-center mx-auto mb-4">
+                <span className="text-2xl">🛡</span>
+              </div>
+              <h2 className="text-lg font-bold text-foreground mb-2">Heads up</h2>
+              <p className="text-sm text-muted-foreground mb-6">
+                This is a social media site. You turned on blocking to help yourself stay focused.
+              </p>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => {
+                    setSocialSnoozedUntil(Date.now() + 15 * 60 * 1000);
+                    setShowSocialBlockOverlay(false);
+                  }}
+                  className="w-full py-2.5 rounded-xl border border-border text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                >
+                  Snooze for 15 min
+                </button>
+                <button
+                  onClick={() => {
+                    setShowSocialBlockOverlay(false);
+                    setTabs((prev) => {
+                      const updated = prev.filter((t) => !t.isActive);
+                      if (updated.length) updated[updated.length - 1] = { ...updated[updated.length - 1], isActive: true };
+                      return updated.length ? updated : prev;
+                    });
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#0747a1] text-white text-sm font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
+                >
+                  Go back
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {activeTab?.contentType === "dynamic-site" && activeTab?.contentId !== "apple" && (
@@ -535,11 +625,11 @@ const BrowserMockup = () => {
 
       {/* Access-Ease status bar */}
       {accessEaseOn && (
-        <div className="bg-teal-600/10 border-t border-teal-600/20 px-4 py-1.5 flex items-center gap-2">
+        <div className="bg-[#0747a1] px-4 py-1.5 flex items-center gap-2">
           <AccessEaseLogo size="sm" active={true} />
-          <span className="text-xs font-medium text-teal-600">Access-Ease Active</span>
-          <span className="text-xs text-muted-foreground ml-auto">
-            Focus mode enabled - Social media blocked
+          <span className="text-xs font-medium text-white">Access-Ease Active</span>
+          <span className="text-xs text-[#90cbf9] ml-auto">
+            Focus mode enabled · Social media blocked
           </span>
         </div>
       )}

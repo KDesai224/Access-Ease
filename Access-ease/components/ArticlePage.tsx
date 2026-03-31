@@ -19,6 +19,7 @@ interface ArticlePageProps {
   contentId: string;
   accessEaseOn: boolean;
   highlightStep?: number;
+  simplifiedView?: boolean;
 }
 
 const BionicText = ({ text, enabled }: { text: string; enabled: boolean }) => {
@@ -54,9 +55,9 @@ const AIImageButton = ({ label, generatedSrc }: { label: string; generatedSrc?: 
 
   if (state === "done" && generatedSrc) {
     return (
-      <div className="my-4 rounded-lg overflow-hidden shadow-sm border border-teal-600/30">
+      <div className="my-4 rounded-lg overflow-hidden shadow-sm border border-[#0747a1]/30">
         <img src={generatedSrc} alt={`AI generated: ${label}`} className="w-full h-44 object-cover" />
-        <div className="px-3 py-1.5 bg-teal-600/10 text-[11px] text-teal-600 font-medium text-center flex items-center justify-center gap-1">
+        <div className="px-3 py-1.5 bg-[#0747a1]/10 text-[11px] text-[#0747a1] font-medium text-center flex items-center justify-center gap-1">
           <Sparkles className="w-3 h-3" /> AI-Generated Image
         </div>
       </div>
@@ -70,8 +71,8 @@ const AIImageButton = ({ label, generatedSrc }: { label: string; generatedSrc?: 
       className={cn(
         "flex items-center gap-2 my-3 px-4 py-2.5 rounded-lg border text-sm font-medium transition-all",
         state === "loading"
-          ? "bg-teal-600/10 border-teal-600/30 text-teal-600 cursor-wait"
-          : "bg-secondary border-border text-foreground hover:bg-teal-600/10 hover:border-teal-600/30 hover:text-teal-600"
+          ? "bg-[#0747a1]/10 border-[#0747a1]/30 text-[#0747a1] cursor-wait"
+          : "bg-secondary border-border text-foreground hover:bg-[#0747a1]/10 hover:border-[#0747a1]/30 hover:text-[#0747a1]"
       )}
     >
       {state === "loading" ? (
@@ -88,7 +89,8 @@ const ARTICLES: Record<string, { title: string; author: string; date: string; re
   "wasm": { title: "Understanding WebAssembly: The Next Frontier — A Research Paper", author: "Dr. James Park et al.", date: "December 8, 2024", readTime: "18 min read" },
 };
 
-const ArticlePage = ({ contentId, accessEaseOn, highlightStep = 0 }: ArticlePageProps) => {
+const ArticlePage = ({ contentId, accessEaseOn, highlightStep = 0, simplifiedView = false }: ArticlePageProps) => {
+  const effectiveAccessEaseOn = accessEaseOn || simplifiedView;
   const [readProgress, setReadProgress] = useState(0);
   const [completed, setCompleted] = useState(false);
   const [showRewardPrompt, setShowRewardPrompt] = useState(false);
@@ -153,7 +155,7 @@ const ArticlePage = ({ contentId, accessEaseOn, highlightStep = 0 }: ArticlePage
             <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {meta.readTime}</span>
           </div>
 
-          {isResearchPaper ? <ResearchPaperContent bionic={bionicReading} accessEaseOn={accessEaseOn} /> : <TechArticleContent bionic={bionicReading} accessEaseOn={accessEaseOn} />}
+          {isResearchPaper ? <ResearchPaperContent bionic={bionicReading} accessEaseOn={effectiveAccessEaseOn} /> : <TechArticleContent bionic={bionicReading} accessEaseOn={effectiveAccessEaseOn} />}
 
           <div className="mt-12 pt-6 border-t border-border text-center text-xs text-muted-foreground">
             End of article • {Math.round(readProgress)}% read
@@ -162,11 +164,11 @@ const ArticlePage = ({ contentId, accessEaseOn, highlightStep = 0 }: ArticlePage
         </article>
       </div>
 
-      <ReadingRuler enabled={rulerEnabled && accessEaseOn} width={rulerWidth} color={rulerColor} />
-      <RewardPrompt show={showRewardPrompt && accessEaseOn} onClose={() => setShowRewardPrompt(false)} />
+      <ReadingRuler enabled={rulerEnabled && effectiveAccessEaseOn} width={rulerWidth} color={rulerColor} />
+      <RewardPrompt show={showRewardPrompt && effectiveAccessEaseOn} onClose={() => setShowRewardPrompt(false)} />
 
-      {!accessEaseOn && <EmailSubscribePopup />}
-      {accessEaseOn && <MinimizedAdBlock />}
+      {!effectiveAccessEaseOn && <EmailSubscribePopup />}
+      {effectiveAccessEaseOn && <MinimizedAdBlock />}
     </div>
   );
 };
@@ -276,7 +278,7 @@ const MinimizedAdBlock = () => {
             </div>
           </div>
           <div className="px-2 py-1 border-t border-border">
-            <p className="text-[9px] text-teal-600 font-medium">🛡 3 distractions blocked by Access-Ease</p>
+            <p className="text-[9px] text-[#0747a1] font-medium">🛡 3 distractions blocked by Access-Ease</p>
           </div>
         </div>
       ) : (
@@ -284,7 +286,7 @@ const MinimizedAdBlock = () => {
           onClick={() => setExpanded(true)}
           className="flex items-center gap-1.5 bg-card border border-border rounded-full px-2.5 py-1 shadow-md hover:shadow-lg transition-shadow"
         >
-          <span className="text-[10px] text-teal-600 font-medium">🛡 3 blocked</span>
+          <span className="text-[10px] text-[#0747a1] font-medium">🛡 3 blocked</span>
           <span className="text-[10px] text-muted-foreground">▸</span>
         </button>
       )}
@@ -403,7 +405,7 @@ const ResearchPaperContent = ({ bionic, accessEaseOn }: { bionic: boolean; acces
             <tr key={name} className="border-t border-border">
               <td className="px-3 py-1.5 text-foreground">{name}</td>
               <td className="px-3 py-1.5 text-right text-foreground">{nat}</td>
-              <td className="px-3 py-1.5 text-right font-bold text-teal-600">{wasm}</td>
+              <td className="px-3 py-1.5 text-right font-bold text-[#0747a1]">{wasm}</td>
               <td className="px-3 py-1.5 text-right text-muted-foreground">{js}</td>
               <td className="px-3 py-1.5 text-right text-foreground">{overhead}</td>
             </tr>
