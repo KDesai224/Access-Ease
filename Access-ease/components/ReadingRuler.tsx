@@ -6,38 +6,57 @@ interface ReadingRulerProps {
   enabled: boolean;
   width: number;
   color: string;
+  containerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-export default function ReadingRuler({
-  enabled,
-  width,
-  color,
-}: ReadingRulerProps) {
-  const [mouseY, setMouseY] = useState(0);
+export default function ReadingRuler({ enabled, width, color, containerRef }: ReadingRulerProps) {
+  const [mouseY, setMouseY] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) { setMouseY(null); return; }
+    const container = containerRef?.current;
+    if (!container) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      setMouseY(e.clientY);
+      const rect = container.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      if (y >= 0 && y <= rect.height) setMouseY(y);
     };
 
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, [enabled]);
+    container.addEventListener("mousemove", handleMouseMove);
+    return () => container.removeEventListener("mousemove", handleMouseMove);
+  }, [enabled, containerRef]);
 
-  if (!enabled) return null;
+  if (!enabled || mouseY === null) return null;
+
+  const rulerHeight = Math.max(24, width * 0.4);
+  const rulerTop = mouseY - rulerHeight / 2;
 
   return (
-    <div
-      className="fixed left-1/2 -translate-x-1/2 h-8 pointer-events-none z-40 transition-all duration-75 ease-out"
-      style={{
-        top: mouseY - 16,
-        width: `${width}%`,
-        background: `linear-gradient(to bottom, transparent, ${color}20, transparent)`,
-        borderTop: `2px solid ${color}50`,
-        borderBottom: `2px solid ${color}50`,
-      }}
-    />
+    <>
+      {/* Dim above */}
+      <div
+        className="absolute inset-x-0 top-0 bg-black/20 pointer-events-none"
+        style={{ height: Math.max(0, rulerTop), zIndex: 35 }}
+      />
+      {/* Ruler */}
+      <div
+        className="absolute inset-x-0 pointer-events-none"
+        style={{
+          top: rulerTop,
+          height: rulerHeight,
+          background: color,
+          opacity: 0.2,
+          borderTop: `3px solid ${color}`,
+          borderBottom: `3px solid ${color}`,
+          zIndex: 36,
+        }}
+      />
+      {/* Dim below */}
+      <div
+        className="absolute inset-x-0 bg-black/20 pointer-events-none"
+        style={{ top: rulerTop + rulerHeight, bottom: 0, zIndex: 35 }}
+      />
+    </>
   );
 }

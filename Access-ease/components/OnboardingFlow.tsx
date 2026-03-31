@@ -2,17 +2,10 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, Check, X, GripHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, GripHorizontal } from "lucide-react";
 
 export type GameType = "bubble-pop" | "dinosaur" | "color-sort";
 export interface OnboardingActions {}
-
-interface OnboardingStep {
-  id: number;
-  title: string;
-  description: string;
-  spotlightSelector?: string; // CSS selector of element to spotlight
-}
 
 interface OnboardingFlowProps {
   isActive: boolean;
@@ -23,67 +16,69 @@ interface OnboardingFlowProps {
   actions?: OnboardingActions;
 }
 
-const STEPS: OnboardingStep[] = [
+const STEPS = [
   {
     id: 1,
     title: "Welcome to Access-Ease",
-    description: "Reduce distractions, simplify busy pages, and create a calmer browsing experience. Let's take a quick tour.",
+    description: "Calmer browsing for focused minds. Access-Ease reduces distractions, simplifies busy pages, and helps you stay on task. This tour takes about a minute.",
+    spotlightSelector: null,
   },
   {
     id: 2,
-    title: "Your control center",
-    description: "The extension popup lets you toggle Access-Ease on and manage all your focus tools.",
+    title: "Your control centre",
+    description: "Click the puzzle icon in the toolbar to open the Access-Ease panel. From here you can turn the extension on/off, adjust max visible tabs, toggle social blocking, YouTube focus, and simplified view.",
     spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 3,
-    title: "Reading support",
-    description: "Bionic reading bolds the first letters of each word to speed up reading. The ruler gives you a focus line that follows your mouse.",
+    title: "Reading tools",
+    description: "On any article you get a reading toolbar. Bionic reading bolds the first letters of each word. The ruler adds a coloured highlight line that follows your mouse with dim overlays above and below. Highlighter lets you select and mark text yellow. Annotate lets you add notes to any selected passage.",
     spotlightSelector: "[data-onboarding='reading-toolbar']",
   },
   {
     id: 4,
-    title: "Less clutter, more focus",
-    description: "Access-Ease removes ads, email popups, and other distractions from pages automatically.",
+    title: "Ads and clutter removed",
+    description: "When Access-Ease is on, inline ads, sidebar ads, email subscribe popups, cookie banners, chat widgets, and push notification prompts are all removed automatically. A small badge shows what was blocked.",
     spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 5,
-    title: "A calmer tab bar",
-    description: "With Access-Ease on, only 3 tabs stay visible at once. Hidden tabs are never lost.",
+    title: "Calmer tab bar",
+    description: "Only a set number of tabs stay visible at once — extras are hidden, never closed. Click the eye icon in the tab bar or open the panel to jump to any hidden tab. Adjust the limit from 1 to 8 in the panel.",
     spotlightSelector: "[data-onboarding='tab-bar']",
   },
   {
     id: 6,
-    title: "Simplified pages",
-    description: "Busy animated websites are converted to a clean, static layout — no parallax, no moving elements.",
+    title: "Social media blocking",
+    description: "Instagram, Facebook, X, TikTok, Reddit, Snapchat, Threads, Pinterest, and LinkedIn are blocked with a full-page overlay. You can snooze the block for 15 minutes or go back. Toggle this independently in the panel.",
     spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 7,
-    title: "Stay with the video",
-    description: "Recommendations are blurred so you stay focused on what you're watching.",
-    spotlightSelector: "[data-onboarding='youtube-sidebar']",
+    title: "Simplified pages",
+    description: "Busy animated sites like Apple.com are stripped of parallax, animations, and visual noise and converted to a clean readable layout. Toggle Simplified view in the panel when on any website or article.",
+    spotlightSelector: "[data-onboarding='extension-icon']",
   },
   {
     id: 8,
-    title: "Choose 3 Break Games",
-    description: "Pick 3 quick games for your focus breaks. They rotate automatically.",
+    title: "YouTube focus tools",
+    description: "Recommendations are blurred while you watch. A Where Am I? button gives you a recap of what was covered. A pop quiz fires at the 1-minute mark based on the actual transcript. If you rewind the same section 4 times, a frustration interceptor offers to slow the video or take a break.",
+    spotlightSelector: "[data-onboarding='youtube-sidebar']",
   },
   {
     id: 9,
-    title: "You're all set! 🎉",
-    description: "Access-Ease is ready. Browse, focus, and take breaks your way. Toggle it any time from the extension icon.",
+    title: "Break games",
+    description: "Finish an article and Access-Ease suggests a 2-minute break game. Bubble Pop, Dinosaur Run, and Color Sort rotate automatically — no setup needed.",
+    spotlightSelector: null,
+  },
+  {
+    id: 10,
+    title: "You're all set 🎉",
+    description: "Access-Ease is ready. Toggle it any time from the extension icon. Everything adjusts to how you browse — turn individual features on or off from the panel whenever you need.",
+    spotlightSelector: null,
   },
 ];
 
-const GAMES: { id: GameType; name: string; description: string; icon: string }[] = [
-  { id: "bubble-pop",  name: "Bubble Pop",   description: "Click floating bubbles for a calming break", icon: "🫧" },
-  { id: "dinosaur",   name: "Dinosaur Run", description: "Jump and duck over obstacles",                icon: "🦖" },
-  { id: "color-sort", name: "Color Sort",   description: "Sort coloured items into matching bins",      icon: "🎨" },
-];
-
-// Padding around the spotlight cutout
 const SPOTLIGHT_PADDING = 10;
 
 const OnboardingFlow = ({
@@ -93,7 +88,6 @@ const OnboardingFlow = ({
   onComplete,
   onSkip,
 }: OnboardingFlowProps) => {
-  const [selectedGames, setSelectedGames] = useState<Set<GameType>>(new Set());
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [spotlightRect, setSpotlightRect] = useState<DOMRect | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
@@ -101,22 +95,15 @@ const OnboardingFlow = ({
 
   const step = STEPS[currentStep - 1];
 
-  // Find and track the spotlight target element
   useEffect(() => {
     if (!isActive || !step?.spotlightSelector) {
       setSpotlightRect(null);
       return;
     }
-
     const update = () => {
       const el = document.querySelector(step.spotlightSelector!);
-      if (el) {
-        setSpotlightRect(el.getBoundingClientRect());
-      } else {
-        setSpotlightRect(null);
-      }
+      setSpotlightRect(el ? el.getBoundingClientRect() : null);
     };
-
     update();
     const interval = setInterval(update, 300);
     window.addEventListener("resize", update);
@@ -165,47 +152,24 @@ const OnboardingFlow = ({
     window.addEventListener("mouseup", onMouseUp);
   }, [position]);
 
-  const toggleGame = (id: GameType) =>
-    setSelectedGames((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-
-  const canProceed = currentStep !== 8 || selectedGames.size === 3;
-
   const handleNext = () => {
-    if (currentStep === 9) onComplete(Array.from(selectedGames));
-    else if (canProceed) onStepChange(currentStep + 1);
+    if (currentStep === STEPS.length) {
+      onComplete([]);
+    } else {
+      onStepChange(currentStep + 1);
+    }
   };
 
   if (!isActive) return null;
 
-  // Build SVG spotlight overlay path (full rect minus cutout)
   const renderSpotlight = () => {
-    if (!spotlightRect || currentStep === 8) return null;
-
+    if (!spotlightRect) return null;
     const p = SPOTLIGHT_PADDING;
     const x = spotlightRect.left - p;
     const y = spotlightRect.top - p;
     const w = spotlightRect.width + p * 2;
     const h = spotlightRect.height + p * 2;
-    const r = 12; // corner radius of cutout
-
-    // SVG path: full viewport rect with a rounded-rect hole cut out
-    const path = `
-      M 0 0 H 9999 V 9999 H 0 Z
-      M ${x + r} ${y}
-      h ${w - 2 * r}
-      a ${r} ${r} 0 0 1 ${r} ${r}
-      v ${h - 2 * r}
-      a ${r} ${r} 0 0 1 ${-r} ${r}
-      h ${-(w - 2 * r)}
-      a ${r} ${r} 0 0 1 ${-r} ${-r}
-      v ${-(h - 2 * r)}
-      a ${r} ${r} 0 0 1 ${r} ${-r}
-      Z
-    `;
+    const r = 12;
 
     return (
       <svg
@@ -213,14 +177,7 @@ const OnboardingFlow = ({
         style={{ zIndex: 150 }}
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="ae-spotlight-blur">
-            <feGaussianBlur stdDeviation="0" />
-          </filter>
-        </defs>
-        {/* Dark overlay with cutout */}
-        <path d={path} fill="rgba(0,0,0,0.6)" fillRule="evenodd" />
-        {/* Teal glowing ring around cutout */}
+        {/* Blue glowing ring only — no dark overlay */}
         <rect
           x={x}
           y={y}
@@ -229,11 +186,12 @@ const OnboardingFlow = ({
           rx={r}
           ry={r}
           fill="none"
-          stroke="#2f6f5e"
-          strokeWidth="2"
-          opacity="0.9"
+          stroke="#0747a1"
+          strokeWidth="2.5"
+          opacity="1"
           style={{
-            filter: "drop-shadow(0 0 6px rgba(47,111,94,0.8)) drop-shadow(0 0 14px rgba(47,111,94,0.5))",
+            filter:
+              "drop-shadow(0 0 6px rgba(7,71,161,0.9)) drop-shadow(0 0 14px rgba(7,71,161,0.5))",
           }}
         />
       </svg>
@@ -242,119 +200,98 @@ const OnboardingFlow = ({
 
   return (
     <div className="absolute inset-0 z-[300] pointer-events-none">
-      {/* Spotlight rendered at fixed position over the whole viewport */}
       {renderSpotlight()}
 
-      {/* Card */}
+      {/* Floating card */}
       <div
-        className={cn(
-          "absolute pointer-events-auto",
-          currentStep === 8
-            ? "inset-0 flex items-center justify-center bg-black/60"
-            : ""
-        )}
+        className="absolute pointer-events-auto"
         style={
-          currentStep !== 8 && position
+          position
             ? { left: position.x, top: position.y, zIndex: 310 }
-            : currentStep !== 8
-            ? { top: 12, right: 12, zIndex: 310 }
-            : undefined
+            : { top: 12, right: 12, zIndex: 310 }
         }
       >
         <div
           ref={cardRef}
-          className={cn(
-            "bg-card border border-border rounded-2xl shadow-2xl overflow-hidden",
-            currentStep === 8 ? "w-full max-w-lg mx-4" : "w-[272px]"
-          )}
+          className="w-[280px] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden"
         >
-          {/* Header — drag handle */}
+          {/* Drag handle header */}
           <div
-            className={cn(
-              "px-4 py-3 border-b border-border flex items-start gap-3",
-              currentStep !== 8 ? "cursor-grab active:cursor-grabbing select-none" : ""
-            )}
-            onMouseDown={currentStep !== 8 ? handleDragStart : undefined}
+            className="px-4 pt-3 pb-2 border-b border-border flex items-start gap-2.5 cursor-grab active:cursor-grabbing select-none relative"
+            onMouseDown={handleDragStart}
           >
-            {currentStep !== 8 && (
-              <GripHorizontal className="w-3.5 h-3.5 text-muted-foreground/50 absolute top-3 left-1/2 -translate-x-1/2 pointer-events-none" />
-            )}
-            <div className="w-7 h-7 rounded-lg bg-teal-600 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <GripHorizontal className="w-3.5 h-3.5 text-muted-foreground/40 absolute top-2 left-1/2 -translate-x-1/2" />
+            <div className="w-7 h-7 rounded-lg bg-[#0747a1] flex items-center justify-center flex-shrink-0 mt-0.5">
               <span className="text-white text-[9px] font-black">AE</span>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] text-muted-foreground">Step {currentStep} of {STEPS.length}</p>
-              <h3 className="font-bold text-foreground text-sm leading-tight">{step.title}</h3>
+              <p className="text-[10px] text-muted-foreground">
+                Step {currentStep} of {STEPS.length}
+              </p>
+              <h3 className="font-bold text-foreground text-sm leading-tight">
+                {step.title}
+              </h3>
             </div>
-            <button onClick={onSkip} className="text-muted-foreground hover:text-foreground transition-colors flex-shrink-0">
+            <button
+              onClick={onSkip}
+              className="text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 mt-0.5"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {/* Body */}
           <div className="px-4 py-3 space-y-3">
-            <p className="text-xs text-muted-foreground leading-relaxed">{step.description}</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {step.description}
+            </p>
 
-            {/* Game picker — step 8 only */}
-            {currentStep === 8 && (
-              <div className="space-y-2">
-                <p className="text-[11px] text-muted-foreground">Select exactly 3 to continue</p>
-                {GAMES.map((game) => {
-                  const sel = selectedGames.has(game.id);
-                  return (
-                    <button key={game.id} onClick={() => toggleGame(game.id)}
-                      className={cn(
-                        "w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left",
-                        sel ? "border-teal-600 bg-teal-600/10" : "border-border hover:border-muted-foreground"
-                      )}>
-                      <span className="text-xl">{game.icon}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-foreground text-sm">{game.name}</p>
-                        <p className="text-[11px] text-muted-foreground">{game.description}</p>
-                      </div>
-                      <div className={cn("w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0",
-                        sel ? "border-teal-600 bg-teal-600" : "border-muted-foreground")}>
-                        {sel && <Check className="w-3 h-3 text-white" />}
-                      </div>
-                    </button>
-                  );
-                })}
-                <p className={cn("text-[11px] text-center", selectedGames.size === 3 ? "text-teal-600 font-medium" : "text-muted-foreground")}>
-                  {selectedGames.size}/3 selected
-                </p>
-              </div>
-            )}
-
-            {/* Progress bar */}
-            <div className="w-full h-0.5 bg-muted rounded-full overflow-hidden">
-              <div className="h-full bg-teal-600 transition-all duration-300"
-                   style={{ width: `${(currentStep / STEPS.length) * 100}%` }} />
+            {/* Progress dots */}
+            <div className="flex items-center justify-center gap-1">
+              {STEPS.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => onStepChange(s.id)}
+                  className={cn(
+                    "rounded-full transition-all",
+                    s.id === currentStep
+                      ? "w-4 h-1.5 bg-[#0747a1]"
+                      : s.id < currentStep
+                      ? "w-1.5 h-1.5 bg-[#90cbf9]"
+                      : "w-1.5 h-1.5 bg-muted"
+                  )}
+                />
+              ))}
             </div>
 
             {/* Nav */}
             <div className="flex items-center justify-between">
               <button
                 onClick={() => currentStep > 1 && onStepChange(currentStep - 1)}
-                className={cn("flex items-center gap-0.5 text-xs font-medium transition-colors",
-                  currentStep === 1 ? "text-muted-foreground/40 cursor-not-allowed" : "text-muted-foreground hover:text-foreground")}
+                className={cn(
+                  "flex items-center gap-0.5 text-xs font-medium transition-colors",
+                  currentStep === 1
+                    ? "text-muted-foreground/30 cursor-not-allowed"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
               >
                 <ChevronLeft className="w-3.5 h-3.5" /> Back
               </button>
               <div className="flex items-center gap-2">
-                {currentStep < 9 && (
-                  <button onClick={onSkip} className="text-[11px] text-muted-foreground hover:text-foreground">
+                {currentStep < STEPS.length && (
+                  <button
+                    onClick={onSkip}
+                    className="text-[11px] text-muted-foreground hover:text-foreground"
+                  >
                     Skip tour
                   </button>
                 )}
                 <button
                   onClick={handleNext}
-                  disabled={!canProceed}
-                  className={cn(
-                    "flex items-center gap-0.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
-                    canProceed ? "bg-teal-600 text-white hover:bg-teal-700" : "bg-muted text-muted-foreground cursor-not-allowed"
-                  )}
+                  className="flex items-center gap-0.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#0747a1] text-white hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
                 >
-                  {currentStep === 9 ? "Finish" : "Next"}{currentStep < 9 && <ChevronRight className="w-3.5 h-3.5" />}
+                  {currentStep === STEPS.length ? "Finish" : "Next"}
+                  {currentStep < STEPS.length && <ChevronRight className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>

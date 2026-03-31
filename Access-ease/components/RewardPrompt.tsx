@@ -1,140 +1,109 @@
 "use client";
 
-import { useState } from "react";
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import BubblePopGame from "./BubblePopGame";
 import DinosaurGame from "./DinosaurGame";
 import ColorSortGame from "./ColorSortGame";
+import { useState } from "react";
 
-type GameType = "bubble-pop" | "dinosaur" | "color-sort" | null;
+type GameType = "bubble-pop" | "dinosaur" | "color-sort";
+
+const GAME_ROTATION: GameType[] = ["bubble-pop", "dinosaur", "color-sort"];
+
+// Tracks which game to show next across renders
+let rotationIndex = 0;
 
 interface RewardPromptProps {
   show: boolean;
   onClose: () => void;
 }
 
-const GAMES = [
-  {
-    id: "bubble-pop" as const,
-    name: "Bubble Pop",
-    description: "Pop floating bubbles",
-    icon: "🫧",
-  },
-  {
-    id: "dinosaur" as const,
-    name: "Dinosaur Run",
-    description: "Jump over obstacles",
-    icon: "🦖",
-  },
-  {
-    id: "color-sort" as const,
-    name: "Color Sort",
-    description: "Sort colors into bins",
-    icon: "🎨",
-  },
-];
-
 export default function RewardPrompt({ show, onClose }: RewardPromptProps) {
-  const [activeGame, setActiveGame] = useState<GameType>(null);
-  const [gameCompleted, setGameCompleted] = useState(false);
+  const [phase, setPhase] = useState<"prompt" | "playing" | "done">("prompt");
+  const gameRef = useRef<GameType>(GAME_ROTATION[rotationIndex % GAME_ROTATION.length]);
+
+  const handleStartGame = () => {
+    setPhase("playing");
+  };
 
   const handleGameComplete = () => {
-    setGameCompleted(true);
-    setActiveGame(null);
+    rotationIndex++;
+    setPhase("done");
   };
 
   if (!show) return null;
 
-  // Show the selected game
-  if (activeGame === "bubble-pop") {
-    return <BubblePopGame onComplete={handleGameComplete} durationSeconds={120} />;
+  if (phase === "playing") {
+    const game = gameRef.current;
+    if (game === "bubble-pop") return <BubblePopGame onComplete={handleGameComplete} durationSeconds={120} />;
+    if (game === "dinosaur") return <DinosaurGame onComplete={handleGameComplete} duration={120} />;
+    if (game === "color-sort") return <ColorSortGame onComplete={handleGameComplete} duration={120} />;
   }
 
-  if (activeGame === "dinosaur") {
-    return <DinosaurGame onComplete={handleGameComplete} duration={120} />;
-  }
-
-  if (activeGame === "color-sort") {
-    return <ColorSortGame onComplete={handleGameComplete} duration={120} />;
-  }
-
-  // Show completion state after game
-  if (gameCompleted) {
+  if (phase === "done") {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 backdrop-blur-sm">
+      <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/90 backdrop-blur-sm">
         <div className="bg-card border border-border rounded-2xl p-8 max-w-sm mx-4 text-center shadow-lg">
-          <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
-            <svg
-              className="w-7 h-7 text-teal-600 dark:text-teal-400"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
+          <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-[#0747a1]/10 flex items-center justify-center">
+            <svg className="w-7 h-7 text-[#0747a1]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
-          <h2 className="text-lg font-medium text-foreground mb-2">Article complete</h2>
-          <p className="text-sm text-muted-foreground mb-6">Great job finishing this read.</p>
-          <Button onClick={onClose} className="bg-teal-600 hover:bg-teal-700 text-white">
-            Done
+          <h2 className="text-lg font-medium text-foreground mb-2">Break complete</h2>
+          <p className="text-sm text-muted-foreground mb-6">Ready to keep going?</p>
+          <Button onClick={onClose} className="bg-[#0747a1] hover:bg-[#90cbf9] text-white hover:text-[#0747a1]">
+            Back to reading
           </Button>
         </div>
       </div>
     );
   }
 
-  // Show initial reward prompt with game selection
+  // Prompt phase — show which game is up next, no choice needed
+  const upNext = gameRef.current;
+  const gameInfo = {
+    "bubble-pop": { name: "Bubble Pop", icon: "🫧", desc: "Pop floating bubbles" },
+    "dinosaur": { name: "Dinosaur Run", icon: "🦖", desc: "Jump over obstacles" },
+    "color-sort": { name: "Color Sort", icon: "🎨", desc: "Sort colours into bins" },
+  }[upNext];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 backdrop-blur-sm">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/90 backdrop-blur-sm">
       <div
-        className="bg-card border border-border rounded-2xl p-8 max-w-md mx-4 text-center shadow-lg"
+        className="bg-card border border-border rounded-2xl p-8 max-w-sm mx-4 text-center shadow-lg"
         style={{ animation: "fade-in 0.3s ease-out" }}
       >
-        {/* Calm icon */}
-        <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-sky-100 dark:bg-sky-900/30 flex items-center justify-center">
-          <svg
-            className="w-7 h-7 text-sky-600 dark:text-sky-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"
-            />
+        <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-[#0747a1]/10 flex items-center justify-center">
+          <svg className="w-7 h-7 text-[#0747a1]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
           </svg>
         </div>
 
-        <h2 className="text-lg font-medium text-foreground mb-2">Nice work.</h2>
-        <p className="text-sm text-muted-foreground mb-6">Want a 2-minute reset? Choose a game:</p>
+        <h2 className="text-lg font-medium text-foreground mb-1">Nice work finishing that.</h2>
+        <p className="text-sm text-muted-foreground mb-6">Time for a 2-minute break:</p>
 
-        <div className="grid grid-cols-3 gap-3 mb-6">
-          {GAMES.map((game) => (
-            <button
-              key={game.id}
-              onClick={() => setActiveGame(game.id)}
-              className="flex flex-col items-center gap-2 p-4 rounded-xl border border-border hover:border-teal-600 hover:bg-teal-600/5 transition-all"
-            >
-              <span className="text-3xl">{game.icon}</span>
-              <span className="text-xs font-medium text-foreground">{game.name}</span>
-            </button>
-          ))}
+        <div className="flex flex-col items-center gap-2 p-5 rounded-xl border border-[#0747a1]/20 bg-[#0747a1]/5 mb-6">
+          <span className="text-4xl">{gameInfo.icon}</span>
+          <span className="text-base font-semibold text-foreground">{gameInfo.name}</span>
+          <span className="text-xs text-muted-foreground">{gameInfo.desc}</span>
         </div>
 
-        <Button
-          variant="ghost"
-          onClick={onClose}
-          className="text-muted-foreground hover:text-foreground"
-        >
-          Skip break
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button
+            onClick={handleStartGame}
+            className="bg-[#0747a1] hover:bg-[#90cbf9] text-white hover:text-[#0747a1] w-full"
+          >
+            Start break
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={onClose}
+            className="text-muted-foreground hover:text-foreground w-full"
+          >
+            Skip break
+          </Button>
+        </div>
       </div>
     </div>
   );

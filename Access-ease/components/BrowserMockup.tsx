@@ -25,7 +25,7 @@ import AppleWebsitePage from "./AppleWebsitePage";
 import AdsOverlay from "./AdsOverlay";
 import OnboardingFlow, { GameType } from "./OnboardingFlow";
 
-let tabCounter = 1;
+let tabCounter = Date.now();
 
 const MAX_VISIBLE_TABS = 3;
 const MAX_UNHIDE_LIMIT = 6;
@@ -45,7 +45,7 @@ const createTab = (
   contentId,
 });
 
-
+const SOCIAL_DOMAINS = ["instagram", "facebook", "twitter", "x.com", "tiktok", "reddit", "snapchat", "threads", "pinterest", "linkedin"];
 
 const BrowserMockup = () => {
   const [tabs, setTabs] = useState<Tab[]>([
@@ -67,7 +67,7 @@ const BrowserMockup = () => {
   const [simplifiedViewActive, setSimplifiedViewActive] = useState(false);
   const [showSocialBlockOverlay, setShowSocialBlockOverlay] = useState(false);
   const [socialSnoozedUntil, setSocialSnoozedUntil] = useState(0);
-  
+  const [declutterEnabled, setDeclutterEnabled] = useState(true);
 
   // Onboarding state
   const [showOnboarding, setShowOnboarding] = useState(true);
@@ -109,60 +109,82 @@ const BrowserMockup = () => {
 
     switch (onboardingStep) {
       case 1:
-        // Welcome - show new tab
+        // Welcome — clean new tab, AE off
         setAccessEaseOn(false);
         setExtensionOpen(false);
+        setSimplifiedViewActive(false);
+        setShowSocialBlockOverlay(false);
+        setShowAds(false);
+        setTabs([createTab()]);
+        setAddressValue("");
         break;
       case 2:
-        // Popup controls - open popup
+        // Control centre — open the popup so user can see it
         setExtensionOpen(true);
         break;
       case 3:
-        // Reading tools - open article with extension on
+        // Reading tools — open article with AE on so toolbar appears
         setExtensionOpen(false);
         setAccessEaseOn(true);
         setTabs([createTab("Tech Article", "techcrunch.com/ai-2025", "article", "ai-2025")]);
         setAddressValue("techcrunch.com/ai-2025");
         break;
       case 4:
-        // Clutter reduction - show ads then article
+        // Ads and clutter — show ads overlay so user sees what gets removed
+        setExtensionOpen(false);
+        setDeclutterEnabled(false);
         setShowAds(true);
         break;
       case 5:
-        // Tab decluttering - add multiple tabs
+        // Calmer tab bar — multiple tabs so hiding is visible
         setShowAds(false);
+        setDeclutterEnabled(true);
+        setAccessEaseOn(true);
         setTabs([
           createTab("Tech Article", "techcrunch.com/ai-2025", "article", "ai-2025"),
           { ...createTab("Search", "google.com", "search"), isActive: false },
           { ...createTab("YouTube", "youtube.com", "youtube"), isActive: false },
           { ...createTab("Apple", "apple.com", "dynamic-site", "apple"), isActive: false },
+          { ...createTab("Docs", "docs.google.com", "newtab"), isActive: false },
         ]);
         break;
       case 6:
-        // Dynamic website simplification — start in dynamic mode so user can toggle
+        // Social media blocking — show the block overlay
+        setShowAds(false);
+        setAccessEaseOn(true);
+        setSocialBlockEnabled(true);
+        setTabs([createTab("Instagram", "instagram.com", "newtab")]);
+        setAddressValue("instagram.com");
+        setShowSocialBlockOverlay(true);
+        break;
+      case 7:
+        // Simplified pages — show Apple site in dynamic animated mode
+        setShowSocialBlockOverlay(false);
         setAccessEaseOn(false);
+        setSimplifiedViewActive(false);
         setTabs([createTab("Apple", "apple.com/iphone", "dynamic-site", "apple")]);
         setAddressValue("apple.com/iphone");
         break;
-      case 7:
-        // Video focus tools
+      case 8:
+        // YouTube focus tools
+        setAccessEaseOn(true);
         setTabs([createTab("YouTube", "youtube.com/watch", "youtube", "neural-nets")]);
         setAddressValue("youtube.com/watch?v=aircAruvnKk");
         break;
-      case 8:
-        // Game selection - keep current state
-        break;
       case 9:
-        // Completion - reset to new tab
+        // Break games — show article context
+        setTabs([createTab("Tech Article", "techcrunch.com/ai-2025", "article", "ai-2025")]);
+        setAddressValue("techcrunch.com/ai-2025");
+        break;
+      case 10:
+        // All set — clean new tab with AE on
         setTabs([createTab()]);
         setAddressValue("");
+        setAccessEaseOn(true);
+        setExtensionOpen(false);
         break;
     }
   }, [onboardingStep, showOnboarding]);
-
-  const SOCIAL_DOMAINS = ["instagram", "facebook", "twitter", "x.com", "tiktok", "reddit", "snapchat", "threads", "pinterest", "linkedin"];
-
-const BrowserMockup = () => {
 
   const activateTab = useCallback(
     (id: string) => {
@@ -237,13 +259,26 @@ const BrowserMockup = () => {
       if (blockedMessage) setBlockedMessage(null);
       const lowerQuery = query.toLowerCase().trim();
 
-      if (accessEaseOn) {
-        const blocked = BLOCKED_KEYWORDS.find((kw) => lowerQuery.includes(kw));
-        if (blocked) {
-          setBlockedMessage(
-            `Access-Ease blocked "${blocked}" - social media and shopping sites are restricted.`
-          );
-          setTimeout(() => setBlockedMessage(null), 4000);
+      if (accessEaseOn && socialBlockEnabled) {
+        const isSocialSearch = SOCIAL_DOMAINS.some((d) => lowerQuery.includes(d));
+        const isBlockedKeyword = BLOCKED_KEYWORDS.find((kw) => lowerQuery.includes(kw));
+        if (isSocialSearch || isBlockedKeyword) {
+          const fakeDomain = SOCIAL_DOMAINS.find((d) => lowerQuery.includes(d)) ?? "social";
+          setTabs((prev) => {
+            const deactivated = prev.map((t) => ({ ...t, isActive: false }));
+            return [...deactivated, {
+              id: `tab-social-${Date.now()}`,
+              title: lowerQuery,
+              url: `${fakeDomain}.com`,
+              isActive: true,
+              isHidden: false,
+              contentType: "newtab" as const,
+            }];
+          });
+          setAddressValue(`${fakeDomain}.com`);
+          if (Date.now() > socialSnoozedUntil) {
+            setShowSocialBlockOverlay(true);
+          }
           return;
         }
       }
@@ -264,7 +299,7 @@ const BrowserMockup = () => {
       );
       setAddressValue(newUrl);
     },
-    [accessEaseOn, blockedMessage]
+    [accessEaseOn, socialBlockEnabled, socialSnoozedUntil, blockedMessage]
   );
 
   const handleResultClick = useCallback(
@@ -281,9 +316,7 @@ const BrowserMockup = () => {
         if (index === 0) {
           contentType = "youtube";
           contentId = "neural-nets";
-        } else {
-          return;
-        }
+        } else return;
       } else if (lowerQuery.includes("apple")) {
         if (index === 0) {
           contentType = "dynamic-site";
@@ -306,6 +339,7 @@ const BrowserMockup = () => {
       setTabs((prev) => prev.map((t) => ({ ...t, isHidden: false })));
       setBookmarksVisible(true);
       setSimplifiedViewActive(false);
+      setDeclutterEnabled(true);
       if (activeTab?.contentType === "article") {
         setShowAds(true);
       }
@@ -339,7 +373,9 @@ const BrowserMockup = () => {
   const handleOnboardingComplete = (games: GameType[]) => {
     setSelectedGames(games);
     setShowOnboarding(false);
-    // Reset to clean state
+    setShowSocialBlockOverlay(false);
+    setShowAds(false);
+    setDeclutterEnabled(true);
     setTabs([createTab()]);
     setAddressValue("");
     setAccessEaseOn(true);
@@ -347,6 +383,9 @@ const BrowserMockup = () => {
 
   const handleOnboardingSkip = () => {
     setShowOnboarding(false);
+    setShowSocialBlockOverlay(false);
+    setShowAds(false);
+    setDeclutterEnabled(true);
     setTabs([createTab()]);
     setAddressValue("");
     setAccessEaseOn(false);
@@ -376,9 +415,8 @@ const BrowserMockup = () => {
           {accessEaseOn && allHiddenTabs.length > 0 && (
             <div className="relative">
               <div className="relative">
-
                 <button
-                data-onboarding="tab-bar"
+                  data-onboarding="tab-bar"
                   onClick={() => setHiddenMenuOpen(!hiddenMenuOpen)}
                   className={cn(
                     "p-1.5 rounded-full hover:bg-muted text-muted-foreground transition-colors relative",
@@ -458,7 +496,6 @@ const BrowserMockup = () => {
             />
           </div>
           <div className="relative pr-2">
-
             <button
               data-onboarding="extension-icon"
               onClick={() => setExtensionOpen(!extensionOpen)}
@@ -467,7 +504,7 @@ const BrowserMockup = () => {
                 accessEaseOn
                   ? "shadow-[0_0_10px_rgba(7,71,161,0.4)]"
                   : "hover:bg-muted",
-                showOnboarding && [2,4,6].includes(onboardingStep)
+                showOnboarding && [2, 4, 6].includes(onboardingStep)
                   ? "onboarding-highlight"
                   : ""
               )}
@@ -497,6 +534,8 @@ const BrowserMockup = () => {
               simplifiedViewActive={simplifiedViewActive}
               onToggleSimplifiedView={() => setSimplifiedViewActive((p) => !p)}
               currentContentType={activeTab?.contentType ?? "newtab"}
+              declutterEnabled={declutterEnabled}
+              onToggleDeclutter={() => setDeclutterEnabled((p) => !p)}
             />
           </div>
           <button className="p-1.5 rounded-full hover:bg-muted text-muted-foreground mr-2">
@@ -553,12 +592,13 @@ const BrowserMockup = () => {
           />
         )}
 
-{activeTab?.contentType === "article" && (
+        {activeTab?.contentType === "article" && (
           <ArticlePage
             contentId={activeTab.contentId || "ai-2025"}
             accessEaseOn={accessEaseOn}
             highlightStep={showOnboarding ? onboardingStep : 0}
             simplifiedView={simplifiedViewActive}
+            declutterEnabled={declutterEnabled}
           />
         )}
 

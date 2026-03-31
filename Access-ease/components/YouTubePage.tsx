@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { AlertTriangle, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Bell, Play, X, BookOpen, Brain } from "lucide-react";
+import { AlertTriangle, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Bell, Play, X, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface YouTubePageProps {
@@ -97,41 +97,65 @@ const RECOMMENDED = [
   { title: "But what is GPT? Visual intro to transformers", channel: "3Blue1Brown", views: "9.8M views", ago: "1 year ago", thumb: "💡", videoIdx: -1 },
 ];
 
-// Mock quiz questions for the demo
-const QUIZ_QUESTIONS = [
-  {
-    question: "What does each neuron's activation represent in the input layer?",
-    options: [
-      "The pixel's grayscale value between 0 and 1",
-      "The colour of the pixel in RGB",
-      "The position of the pixel on screen",
-      "The predicted digit class",
-    ],
-    answerIndex: 0,
-    answerTimestamp: 24,
-    explanation: "Each neuron in the input layer holds a number between 0 and 1 representing the grayscale brightness of its corresponding pixel in the 28×28 image.",
-  },
-  {
-    question: "How many input neurons does the network start with?",
-    options: ["512", "1024", "784", "256"],
-    answerIndex: 2,
-    answerTimestamp: 30,
-    explanation: "A 28×28 pixel image has 784 pixels total, so the network starts with 784 input neurons — one per pixel.",
-  },
-  {
-    question: "What is the term for the number stored inside a neuron?",
-    options: ["Weight", "Bias", "Activation", "Gradient"],
-    answerIndex: 2,
-    answerTimestamp: 37,
-    explanation: "The number stored inside a neuron is called its activation. A high activation means the neuron is 'lit up'.",
-  },
-];
+// Quiz questions tied to the 1-minute mark of each video.
+// At ~60s of aircAruvnKk the video has covered: neural networks as software that learns,
+// the digit recognition example, pixel grids, grayscale values, and neuron activations.
+const QUIZ_BY_VIDEO: Record<string, {
+  triggerTime: number; // seconds — when to fire the quiz
+  question: string;
+  options: string[];
+  answerIndex: number;
+  answerTimestamp: number;
+  explanation: string;
+}[]> = {
+  aircAruvnKk: [
+    {
+      triggerTime: 60,
+      question: "By the 1-minute mark, what problem is the video using to explain neural networks?",
+      options: [
+        "Recognising handwritten digits",
+        "Translating between languages",
+        "Playing chess",
+        "Detecting faces in photos",
+      ],
+      answerIndex: 0,
+      answerTimestamp: 9,
+      explanation: "The video uses handwritten digit recognition — specifically identifying the number 3 from a 28×28 pixel image — as its concrete example for explaining how neural networks work.",
+    },
+    {
+      triggerTime: 120,
+      question: "What does the 'activation' of a neuron represent?",
+      options: [
+        "How many connections it has",
+        "A number between 0 and 1 — like pixel brightness",
+        "Whether the neuron fired or not",
+        "The layer the neuron is in",
+      ],
+      answerIndex: 1,
+      answerTimestamp: 37,
+      explanation: "Activation is the number stored inside a neuron — for input neurons it represents the grayscale brightness of the corresponding pixel, ranging from 0 (black) to 1 (white).",
+    },
+  ],
+  AbIxbDFBrAQ: [
+    {
+      triggerTime: 60,
+      question: "What is gradient descent trying to find?",
+      options: [
+        "The fastest path through the network",
+        "The right settings for all the weights and biases",
+        "The number of layers needed",
+        "The best learning rate",
+      ],
+      answerIndex: 1,
+      answerTimestamp: 26,
+      explanation: "Gradient descent is the algorithm that finds the right settings for all the weights and biases in the network — it's how the network 'learns' by minimising the cost function.",
+    },
+  ],
+};
 
-const IDLE_THRESHOLD = 15000;
-const QUIZ_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes — use shorter for demo
-const QUIZ_INTERVAL_DEMO_MS = 30 * 1000; // 30s in demo so testers can see it
-const REWIND_THRESHOLD = 4;
-const LONG_PAUSE_MS = 12000;
+const IDLE_THRESHOLD = 15000; // 15 seconds — matches real extension
+const REWIND_THRESHOLD = 4;   // 4 rewinds — matches real extension (FR_TRIGGER_REWINDS)
+const LONG_PAUSE_MS = 12000;  // 12 seconds pause — matches real extension (FR_LONG_PAUSE_MS)
 
 const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }: YouTubePageProps) => {
   const focusActive = accessEaseOn && ytFocusEnabled;
@@ -151,14 +175,16 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
 
   // Pop Quiz
   const [showQuiz, setShowQuiz] = useState(false);
-  const [currentQuizIdx, setCurrentQuizIdx] = useState(0);
+  const [activeQuiz, setActiveQuiz] = useState<typeof QUIZ_BY_VIDEO["aircAruvnKk"][0] | null>(null);
   const [quizAnswered, setQuizAnswered] = useState<number | null>(null);
   const [quizCorrect, setQuizCorrect] = useState(false);
+  const firedQuizTimestamps = useRef<Set<number>>(new Set());
 
   // Frustration interceptor
   const [showFrustration, setShowFrustration] = useState(false);
-  const [rewindCount, setRewindCount] = useState(0);
   const [frustrationFired, setFrustrationFired] = useState(false);
+  const [showBreak, setShowBreak] = useState(false);
+  const rewindCountRef = useRef(0);
   const lastTimeRef = useRef(0);
   const pauseStartRef = useRef<number | null>(null);
 
@@ -166,7 +192,6 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
   const containerRef = useRef<HTMLDivElement>(null);
   const lastInteraction = useRef(Date.now());
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const quizTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const currentVideo = VIDEOS[currentVideoIdx];
   const currentTranscript = TRANSCRIPTS[currentVideo.id] || [];
@@ -174,7 +199,7 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
   // Load YouTube IFrame API & init player
   useEffect(() => {
     const tryInit = () => {
-      if (playerRef.current) {
+      if (playerRef.current?.loadVideoById) {
         playerRef.current.loadVideoById(currentVideo.id);
         return;
       }
@@ -204,16 +229,19 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, []);
 
-  // When video changes
+  // When video changes — reset everything
   useEffect(() => {
     if (playerReady && playerRef.current?.loadVideoById) {
       playerRef.current.loadVideoById(currentVideo.id);
       setCurrentTime(0);
       setVideoEnded(false);
       setSidebarUnblurred(false);
-      setRewindCount(0);
       setFrustrationFired(false);
+      rewindCountRef.current = 0;
       lastTimeRef.current = 0;
+      firedQuizTimestamps.current = new Set();
+      setShowQuiz(false);
+      setActiveQuiz(null);
     }
   }, [currentVideoIdx, playerReady]);
 
@@ -222,7 +250,14 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
     if (videoEnded && focusActive) setSidebarUnblurred(true);
   }, [videoEnded, focusActive]);
 
-  // Poll current time + duration + rewind detection + long pause detection
+  // Keep refs in sync with state so poll closure always has fresh values
+  const frustrationFiredRef = useRef(false);
+  const showQuizRef = useRef(false);
+
+  useEffect(() => { frustrationFiredRef.current = frustrationFired; }, [frustrationFired]);
+  useEffect(() => { showQuizRef.current = showQuiz; }, [showQuiz]);
+
+  // Main poll — time tracking, rewind detection, long pause, quiz trigger
   useEffect(() => {
     if (!playerReady || !focusActive) {
       if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
@@ -238,68 +273,75 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
       setCurrentTime(t);
       if (d > 0) setVideoDuration(d);
 
-      // Rewind detection: if time jumped back by more than 1s
-      if (lastTimeRef.current > 0 && t < lastTimeRef.current - 1 && !frustrationFired) {
-        setRewindCount((prev) => {
-          const next = prev + 1;
-          if (next >= REWIND_THRESHOLD) {
+      // ── Rewind detection — 4 rewinds within same 20s segment ──
+      if (state === 1 && lastTimeRef.current > 1 && t < lastTimeRef.current - 1 && !frustrationFiredRef.current) {
+        const bucket = Math.floor(t / 20);
+        const lastBucket = Math.floor(lastTimeRef.current / 20);
+        if (bucket === lastBucket) {
+          rewindCountRef.current += 1;
+          if (rewindCountRef.current >= REWIND_THRESHOLD) {
             setShowFrustration(true);
             setFrustrationFired(true);
+            frustrationFiredRef.current = true;
           }
-          return next;
-        });
+        } else {
+          rewindCountRef.current = 1;
+        }
       }
-      lastTimeRef.current = t;
+      if (state === 1) lastTimeRef.current = t;
 
-      // Long pause detection: state 2 = paused
+      // ── Long pause detection ──
       if (state === 2) {
         if (pauseStartRef.current === null) {
           pauseStartRef.current = Date.now();
-        } else if (!frustrationFired && Date.now() - pauseStartRef.current > LONG_PAUSE_MS) {
+        } else if (!frustrationFiredRef.current && Date.now() - pauseStartRef.current > LONG_PAUSE_MS) {
           setShowFrustration(true);
           setFrustrationFired(true);
+          frustrationFiredRef.current = true;
           pauseStartRef.current = null;
         }
       } else {
         pauseStartRef.current = null;
       }
+
+      // ── Quiz trigger at specific timestamps ──
+      if (!showQuizRef.current && state === 1) {
+        const videoQuizzes = QUIZ_BY_VIDEO[currentVideo.id] ?? [];
+        for (const quiz of videoQuizzes) {
+          if (t >= quiz.triggerTime && !firedQuizTimestamps.current.has(quiz.triggerTime)) {
+            firedQuizTimestamps.current.add(quiz.triggerTime);
+            playerRef.current?.pauseVideo?.();
+            setActiveQuiz(quiz);
+            setQuizAnswered(null);
+            setQuizCorrect(false);
+            setShowQuiz(true);
+            showQuizRef.current = true;
+            break;
+          }
+        }
+      }
     }, 250);
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [playerReady, focusActive, frustrationFired]);
-
-  // Quiz timer — fires every 30s in demo (would be 5min in real extension)
-  useEffect(() => {
-    if (!focusActive || !playerReady) {
-      if (quizTimerRef.current) { clearInterval(quizTimerRef.current); quizTimerRef.current = null; }
-      return;
-    }
-    quizTimerRef.current = setInterval(() => {
-      // Only show if not already showing another modal
-      setShowQuiz((prev) => {
-        if (prev) return prev;
-        playerRef.current?.pauseVideo?.();
-        setCurrentQuizIdx((i) => (i + 1) % QUIZ_QUESTIONS.length);
-        setQuizAnswered(null);
-        setQuizCorrect(false);
-        return true;
-      });
-    }, QUIZ_INTERVAL_DEMO_MS);
-    return () => { if (quizTimerRef.current) clearInterval(quizTimerRef.current); };
-  }, [focusActive, playerReady]);
-
-  // Idle detection
+  }, [playerReady, focusActive, currentVideo.id]);
+  // Idle detection — only fires after genuine inactivity
   useEffect(() => {
     if (!focusActive || !playerReady) return;
+
     const check = setInterval(() => {
-      if (Date.now() - lastInteraction.current > IDLE_THRESHOLD) {
+      const state = playerRef.current?.getPlayerState?.() ?? -1;
+      // Only fire idle warning if video is actually playing AND no interaction
+      if (state === 1 && Date.now() - lastInteraction.current > IDLE_THRESHOLD) {
         playerRef.current?.pauseVideo?.();
         setShowIdleWarning(true);
+        lastInteraction.current = Date.now(); // prevent repeated firing
       }
     }, 1000);
+
     const reset = () => { lastInteraction.current = Date.now(); };
     window.addEventListener("mousemove", reset);
     window.addEventListener("keydown", reset);
     window.addEventListener("click", reset);
+
     return () => {
       clearInterval(check);
       window.removeEventListener("mousemove", reset);
@@ -359,15 +401,15 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
   };
 
   const handleQuizAnswer = (idx: number) => {
-    if (quizAnswered !== null) return;
-    const correct = idx === QUIZ_QUESTIONS[currentQuizIdx].answerIndex;
+    if (quizAnswered !== null || !activeQuiz) return;
+    const correct = idx === activeQuiz.answerIndex;
     setQuizAnswered(idx);
     setQuizCorrect(correct);
   };
 
   const handleSeekToAnswer = () => {
-    const ts = QUIZ_QUESTIONS[currentQuizIdx].answerTimestamp;
-    playerRef.current?.seekTo?.(ts, true);
+    if (!activeQuiz) return;
+    playerRef.current?.seekTo?.(activeQuiz.answerTimestamp, true);
     setShowQuiz(false);
     playerRef.current?.playVideo?.();
   };
@@ -379,7 +421,7 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
 
   const closeFrustration = () => {
     setShowFrustration(false);
-    setRewindCount(0);
+    rewindCountRef.current = 0;
   };
 
   // ── Where Am I? modal ──────────────────────────────────────────
@@ -425,8 +467,8 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
 
   // ── Pop Quiz modal ─────────────────────────────────────────────
   const renderQuiz = () => {
-    if (!showQuiz) return null;
-    const q = QUIZ_QUESTIONS[currentQuizIdx];
+    if (!showQuiz || !activeQuiz) return null;
+    const q = activeQuiz;
     return (
       <div className="absolute inset-0 z-[10003] flex items-center justify-center bg-black/75">
         <div className="bg-card rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-border mx-4">
@@ -435,7 +477,7 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
               <Brain className="w-3.5 h-3.5 text-white" />
             </div>
             <div>
-              <h3 className="font-bold text-foreground text-sm">Pop Quiz</h3>
+              <h3 className="font-bold text-foreground text-sm">Pop Quiz — 1 min check</h3>
               <p className="text-[10px] text-muted-foreground">Video paused — answer to continue</p>
             </div>
           </div>
@@ -533,7 +575,11 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
 
           <div className="space-y-2">
             <button
-              onClick={() => { playerRef.current?.pauseVideo?.(); closeFrustration(); }}
+              onClick={() => {
+                playerRef.current?.pauseVideo?.();
+                closeFrustration();
+                setShowBreak(true);
+              }}
               className="w-full py-2.5 rounded-xl bg-[#0747a1] text-white text-xs font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
             >
               ☕ Take a short break
@@ -551,6 +597,36 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
               I'm fine, keep going
             </button>
           </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderBreak = () => {
+    if (!showBreak) return null;
+    return (
+      <div className="absolute inset-0 z-[10005] flex items-center justify-center bg-background/95 backdrop-blur-sm">
+        <div className="bg-card rounded-2xl p-8 max-w-sm w-full shadow-2xl border border-border mx-4 text-center">
+          <div className="text-5xl mb-4">☕</div>
+          <h3 className="font-bold text-foreground text-base mb-2">Take a moment</h3>
+          <p className="text-sm text-muted-foreground leading-relaxed mb-6">
+            Step away from the screen for a minute. Grab some water. Let the concept settle — your brain is still processing even when you're not watching.
+          </p>
+          <div className="bg-[#0747a1]/5 border border-[#0747a1]/20 rounded-xl p-4 mb-6 text-left">
+            <p className="text-xs text-[#0747a1] font-semibold mb-1">💡 Try this</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              In your own words, explain to yourself what the video has covered so far. If you can't, that's the exact spot to rewind to when you come back.
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              setShowBreak(false);
+              playerRef.current?.playVideo?.();
+            }}
+            className="w-full py-2.5 rounded-xl bg-[#0747a1] text-white text-sm font-medium hover:bg-[#90cbf9] hover:text-[#0747a1] transition-colors"
+          >
+            I'm ready to continue
+          </button>
         </div>
       </div>
     );
@@ -703,7 +779,6 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
           <div ref={containerRef} className="relative bg-black rounded-xl overflow-hidden aspect-video mb-3 shadow-md">
             <div id="yt-player" className="absolute inset-0 w-full h-full" />
 
-            {/* Where Am I? button */}
             {focusActive && playerReady && (
               <button
                 onClick={() => setShowWhereAmI(true)}
@@ -751,7 +826,6 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
             </div>
           )}
 
-          {/* Captions toggle row */}
           <div className="bg-secondary rounded-xl border border-border p-3 mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-5 h-5 rounded-md bg-[#0747a1] flex items-center justify-center">
@@ -770,11 +844,10 @@ const YouTubePage = ({ accessEaseOn, ytFocusEnabled = true, highlightStep = 0 }:
             </button>
           </div>
 
-          {/* Feature hints */}
           <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">⏱ Idle pause after 15s of no interaction</p>
-            <p className="text-[11px] text-muted-foreground">🧠 Pop quiz every 5 min to check comprehension</p>
-            <p className="text-[11px] text-muted-foreground">😤 Rewind {REWIND_THRESHOLD}× in one section triggers frustration support</p>
+            <p className="text-[11px] text-muted-foreground">⏱ Idle pause after 15s of no interaction while playing</p>
+            <p className="text-[11px] text-muted-foreground">🧠 Pop quiz fires at the 1 min mark based on what was covered</p>
+            <p className="text-[11px] text-muted-foreground">😤 Rewind {REWIND_THRESHOLD}× triggers frustration support</p>
           </div>
         </div>
 

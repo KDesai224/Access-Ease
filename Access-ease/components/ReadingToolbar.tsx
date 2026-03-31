@@ -9,13 +9,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import {
-  Type,
-  TextCursor,
-  Settings2,
-  Minus,
-  Plus,
-} from "lucide-react";
+import { Type, TextCursor, Settings2, Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ReadingToolbarProps {
@@ -23,6 +17,10 @@ interface ReadingToolbarProps {
   onToggleBionic: () => void;
   rulerEnabled: boolean;
   onToggleRuler: () => void;
+  highlighterActive: boolean;
+  onToggleHighlighter: () => void;
+  annotationMode: boolean;
+  onToggleAnnotation: () => void;
   highlightStep?: number;
   rulerWidth: number;
   onRulerWidthChange: (width: number) => void;
@@ -46,6 +44,10 @@ export default function ReadingToolbar({
   onToggleBionic,
   rulerEnabled,
   onToggleRuler,
+  highlighterActive,
+  onToggleHighlighter,
+  annotationMode,
+  onToggleAnnotation,
   rulerWidth,
   onRulerWidthChange,
   rulerColor,
@@ -57,15 +59,18 @@ export default function ReadingToolbar({
   highlightStep = 0,
 }: ReadingToolbarProps) {
   return (
-    <div data-onboarding="reading-toolbar" className="bg-card/95 backdrop-blur-sm border border-border rounded-xl p-2 shadow-sm flex items-center gap-1 flex-wrap">
-      {/* Bionic Reading Toggle */}
+    <div
+      data-onboarding="reading-toolbar"
+      className="bg-card/95 backdrop-blur-sm border border-border rounded-xl p-2 shadow-sm flex items-center gap-1 flex-wrap"
+    >
+      {/* Bionic */}
       <Button
         variant={bionicReading ? "default" : "ghost"}
         size="sm"
         onClick={onToggleBionic}
         className={cn(
           "gap-1.5 text-xs",
-          bionicReading && "bg-teal-600 hover:bg-teal-700 text-white",
+          bionicReading && "bg-[#0747a1] hover:bg-[#90cbf9] text-white hover:text-[#0747a1]",
           highlightStep === 3 && !bionicReading && "onboarding-highlight"
         )}
       >
@@ -73,14 +78,14 @@ export default function ReadingToolbar({
         Bionic
       </Button>
 
-      {/* Reading Ruler Toggle */}
+      {/* Ruler */}
       <Button
         variant={rulerEnabled ? "default" : "ghost"}
         size="sm"
         onClick={onToggleRuler}
         className={cn(
           "gap-1.5 text-xs",
-          rulerEnabled && "bg-teal-600 hover:bg-teal-700 text-white",
+          rulerEnabled && "bg-[#0747a1] hover:bg-[#90cbf9] text-white hover:text-[#0747a1]",
           highlightStep === 3 && !rulerEnabled && "onboarding-highlight"
         )}
       >
@@ -88,7 +93,68 @@ export default function ReadingToolbar({
         Ruler
       </Button>
 
-      {/* Settings Popover */}
+      {/* Ruler inline controls */}
+      {rulerEnabled && (
+        <div className="flex items-center gap-1.5 pl-2 border-l border-border">
+          <span className="text-[10px] text-muted-foreground">Size</span>
+          <button
+            onClick={() => onRulerWidthChange(Math.max(20, rulerWidth - 10))}
+            className="w-5 h-5 rounded border border-border flex items-center justify-center hover:bg-muted text-xs leading-none"
+          >
+            −
+          </button>
+          <span className="text-xs font-medium w-6 text-center">{rulerWidth}</span>
+          <button
+            onClick={() => onRulerWidthChange(Math.min(100, rulerWidth + 10))}
+            className="w-5 h-5 rounded border border-border flex items-center justify-center hover:bg-muted text-xs leading-none"
+          >
+            +
+          </button>
+          <span className="text-[10px] text-muted-foreground ml-1">Color</span>
+          {RULER_COLORS.map((c) => (
+            <button
+              key={c.value}
+              onClick={() => onRulerColorChange(c.value)}
+              title={c.label}
+              className={cn(
+                "w-5 h-5 rounded-full border-2 transition-all flex-shrink-0",
+                rulerColor === c.value
+                  ? "border-foreground scale-110"
+                  : "border-transparent hover:scale-105"
+              )}
+              style={{ backgroundColor: c.value }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Highlighter */}
+      <Button
+        variant={highlighterActive ? "default" : "ghost"}
+        size="sm"
+        onClick={onToggleHighlighter}
+        className={cn(
+          "gap-1.5 text-xs",
+          highlighterActive && "bg-[#0747a1] hover:bg-[#90cbf9] text-white hover:text-[#0747a1]"
+        )}
+      >
+        🖊 Highlight
+      </Button>
+
+      {/* Annotate */}
+      <Button
+        variant={annotationMode ? "default" : "ghost"}
+        size="sm"
+        onClick={onToggleAnnotation}
+        className={cn(
+          "gap-1.5 text-xs",
+          annotationMode && "bg-[#0747a1] hover:bg-[#90cbf9] text-white hover:text-[#0747a1]"
+        )}
+      >
+        📝 Annotate
+      </Button>
+
+      {/* Settings — font size and line height */}
       <Popover>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="sm" className="gap-1.5 text-xs">
@@ -96,16 +162,13 @@ export default function ReadingToolbar({
             Settings
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-72" align="start">
+        <PopoverContent className="w-64" align="start">
           <div className="space-y-4">
             <h4 className="font-medium text-sm">Reading Settings</h4>
 
-            {/* Font Size */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs text-muted-foreground">
-                  Font Size
-                </Label>
+                <Label className="text-xs text-muted-foreground">Font Size</Label>
                 <span className="text-xs font-medium">{fontSize}px</span>
               </div>
               <div className="flex items-center gap-2">
@@ -136,12 +199,9 @@ export default function ReadingToolbar({
               </div>
             </div>
 
-            {/* Line Height */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs text-muted-foreground">
-                  Line Height
-                </Label>
+                <Label className="text-xs text-muted-foreground">Line Height</Label>
                 <span className="text-xs font-medium">{lineHeight.toFixed(1)}</span>
               </div>
               <Slider
@@ -153,58 +213,6 @@ export default function ReadingToolbar({
               />
             </div>
 
-            {/* Ruler Settings (when enabled) */}
-            {rulerEnabled && (
-              <>
-                <div className="border-t border-border pt-4">
-                  <h5 className="text-xs font-medium mb-3 text-muted-foreground">
-                    Ruler Settings
-                  </h5>
-
-                  {/* Ruler Width */}
-                  <div className="space-y-2 mb-4">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs text-muted-foreground">
-                        Ruler Width
-                      </Label>
-                      <span className="text-xs font-medium">{rulerWidth}%</span>
-                    </div>
-                    <Slider
-                      value={[rulerWidth]}
-                      onValueChange={([v]) => onRulerWidthChange(v)}
-                      min={30}
-                      max={100}
-                      step={5}
-                    />
-                  </div>
-
-                  {/* Ruler Color */}
-                  <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">
-                      Ruler Color
-                    </Label>
-                    <div className="flex gap-2">
-                      {RULER_COLORS.map((color) => (
-                        <button
-                          key={color.value}
-                          onClick={() => onRulerColorChange(color.value)}
-                          className={cn(
-                            "w-7 h-7 rounded-full border-2 transition-all",
-                            rulerColor === color.value
-                              ? "border-foreground scale-110"
-                              : "border-transparent hover:scale-105"
-                          )}
-                          style={{ backgroundColor: color.value }}
-                          title={color.label}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* Bionic Reading Info */}
             <div className="flex items-center justify-between pt-2 border-t border-border">
               <div>
                 <Label className="text-xs">Bionic Reading</Label>
@@ -212,10 +220,7 @@ export default function ReadingToolbar({
                   Bold first letters for faster reading
                 </p>
               </div>
-              <Switch
-                checked={bionicReading}
-                onCheckedChange={onToggleBionic}
-              />
+              <Switch checked={bionicReading} onCheckedChange={onToggleBionic} />
             </div>
           </div>
         </PopoverContent>
