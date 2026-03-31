@@ -5,70 +5,72 @@
   z-index: 2147483640;
   display: none;
   width: min(400px, calc(100vw - 32px));
-  font-family: system-ui, sans-serif;
+  font-family: "Georgia", "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.6;
 }
 #ae-qz-inner {
-  background: #0f1b16;
-  border: 1px solid #2a4035;
+  background: #243a5e;
+  border: 1px solid #5f86a6;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 16px 48px rgba(0,0,0,.5);
-  color: #e0ede7;
+  box-shadow: 0 16px 48px rgba(36, 58, 94, 0.35);
+  color: #cfe3f1;
 }
 #ae-qz-hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid #1e3029;
-  background: #0d1713;
-  font-size: .875rem;
+  border-bottom: 1px solid #5f86a6;
+  background: #243a5e;
+  font-size: 1.05rem;
   font-weight: 700;
-  color: #5cf0b4;
+  color: #8fb6d8;
 }
 #ae-qz-x {
-  background: none; border: none; color: #6b8a7a; cursor: pointer; font-size: 1rem; line-height: 1;
+  background: none; border: none; color: #8fb6d8; cursor: pointer; font-size: 1.05rem; line-height: 1;
 }
-#ae-qz-x:hover { color: #e0ede7; }
+#ae-qz-x:hover { color: #cfe3f1; }
 #ae-qz-body { padding: 16px; }
 #ae-qz-load {
   display: flex; align-items: center; gap: 10px;
-  color: #8ab0a0; font-size: .9375rem;
+  color: #5f86a6; font-size: 1rem;
 }
 .ae-qz-spin {
-  display: inline-block; width: 16px; height: 16px;
-  border: 2px solid #2a4035; border-top-color: #5cf0b4;
+  display: inline-block; width: 18px; height: 18px;
+  border: 2px solid #5f86a6; border-top-color: #8fb6d8;
   border-radius: 50%; animation: ae-qz-spin .7s linear infinite;
 }
 @keyframes ae-qz-spin { to { transform: rotate(360deg); } }
 #ae-qz-q {
-  font-size: 1rem; font-weight: 600; line-height: 1.45;
-  margin-bottom: 12px; color: #e0ede7;
+  font-size: 1.08rem; font-weight: 600; line-height: 1.45;
+  margin-bottom: 12px; color: #cfe3f1;
 }
 #ae-qz-opts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .ae-qz-opt {
   width: 100%; text-align: left;
-  background: #1a2e24; border: 1px solid #2a4035; border-radius: 8px;
-  color: #d0e8dc; padding: 10px 12px; font-size: .9375rem; cursor: pointer;
+  background: #cfe3f1; border: 1px solid #5f86a6; border-radius: 12px;
+  color: #243a5e; padding: 12px 14px; font-size: 1rem; cursor: pointer;
   transition: border-color .15s, background .15s;
 }
-.ae-qz-opt:hover:not(:disabled) { border-color: #5cf0b4; background: #1f3a2d; }
+.ae-qz-opt:hover:not(:disabled) { border-color: #8fb6d8; background: #cfe3f1; }
 .ae-qz-opt:disabled { cursor: default; }
-.ae-qz-correct { border-color: #5cf0b4 !important; background: #1b3d2c !important; color: #5cf0b4 !important; font-weight: 700; }
-.ae-qz-wrong   { border-color: #f07070 !important; background: #3a1f1f !important; color: #f0a0a0 !important; }
+.ae-qz-correct { border-color: #8fb6d8 !important; background: rgba(143, 182, 216, 0.18) !important; color: #243a5e !important; font-weight: 700; }
+.ae-qz-wrong   { border-color: #5f86a6 !important; background: rgba(36, 58, 94, 0.14) !important; color: #243a5e !important; }
 #ae-qz-fb {
-  font-size: .9rem; line-height: 1.5; color: #b0cdc0;
+  font-size: 1rem; line-height: 1.5; color: #243a5e;
   margin-bottom: 12px; padding: 10px 12px;
-  background: #111e18; border-radius: 8px; border: 1px solid #1e3029;
+  background: #cfe3f1; border-radius: 8px; border: 1px solid #5f86a6;
 }
-.ae-qz-ok  { color: #5cf0b4; font-weight: 700; margin-right: 6px; }
-.ae-qz-bad { color: #f07070; font-weight: 700; margin-right: 6px; }
+.ae-qz-ok  { color: #8fb6d8; font-weight: 700; margin-right: 6px; }
+.ae-qz-bad { color: #243a5e; font-weight: 700; margin-right: 6px; }
 #ae-qz-act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .ae-qz-btn {
-  padding: 9px 16px; border-radius: 8px; border: 1px solid transparent;
-  font-size: .9rem; font-weight: 600; cursor: pointer; min-height: 38px;
+  padding: 10px 18px; border-radius: 10px; border: 1px solid transparent;
+  font-size: 1rem; font-weight: 600; cursor: pointer; min-height: 44px;
 }
-.ae-qz-go   { background: #2f6f5e; color: #fff; }
-.ae-qz-go:hover { background: #3a8870; }
-.ae-qz-seek { background: transparent; border-color: #2a4035; color: #8ab0a0; }
-.ae-qz-seek:hover { border-color: #5cf0b4; color: #5cf0b4; }
+.ae-qz-go   { background: #243a5e; color: #cfe3f1; }
+.ae-qz-go:hover { background: #5f86a6; }
+.ae-qz-seek { background: transparent; border-color: #5f86a6; color: #8fb6d8; }
+.ae-qz-seek:hover { border-color: #8fb6d8; color: #8fb6d8; }

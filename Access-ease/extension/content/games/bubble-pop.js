@@ -1,20 +1,20 @@
 window.AE_GAMES=window.AE_GAMES||{};
 window.AE_GAMES['bubble-pop']=function(onDone){
   if(document.getElementById('ae-game-bp')) return;
-  const DURATION=120,COLORS=['#7dd3fc','#6ee7b7','#fca5a5','#fcd34d','#a5f3fc','#c4b5fd'];
+  const DURATION=120,COLORS=['#8fb6d8','#cfe3f1','#5f86a6','#243a5e'];
   const overlay=document.createElement('div');
   overlay.id='ae-game-bp';
-  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;';
+  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(36,58,94,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:"Georgia","Times New Roman",serif;';
   const canvas=document.createElement('canvas');
   const CW=Math.min(500,window.innerWidth-32),CH=Math.min(380,window.innerHeight-140);
   canvas.width=CW;canvas.height=CH;
-  canvas.style.cssText='background:#0a1a14;border-radius:14px;display:block;cursor:crosshair;';
+  canvas.style.cssText='background:#243a5e;border-radius:14px;display:block;cursor:crosshair;';
   const hdr=document.createElement('div');
-  hdr.style.cssText='color:#e0ede7;font-size:14px;font-weight:600;margin-bottom:10px;display:flex;gap:24px;';
-  hdr.innerHTML='<span id="ae-bp-t">2:00</span><span id="ae-bp-s">Popped: 0</span><span style="color:#6b9980;font-size:12px;">Click the bubbles!</span>';
+  hdr.style.cssText='color:#cfe3f1;font-size:16px;font-weight:700;margin-bottom:12px;display:flex;gap:24px;font-family:"Courier New",Courier,monospace;';
+  hdr.innerHTML='<span id="ae-bp-t">2:00</span><span id="ae-bp-s">Popped: 0</span><span style="color:#5f86a6;font-size:14px;">Click the bubbles!</span>';
   const skip=document.createElement('button');
   skip.textContent='End break ✓';
-  skip.style.cssText='margin-top:12px;background:#2f6f5e;color:#fff;border:none;border-radius:8px;padding:9px 22px;font-size:14px;cursor:pointer;';
+  skip.style.cssText='margin-top:14px;background:#243a5e;color:#cfe3f1;border:none;border-radius:10px;padding:11px 24px;font-size:16px;cursor:pointer;font-family:"Courier New",Courier,monospace;font-weight:700;';
   skip.onclick=finish;
   overlay.append(hdr,canvas,skip);document.body.appendChild(overlay);
   const ctx=canvas.getContext('2d');
@@ -22,15 +22,15 @@ window.AE_GAMES['bubble-pop']=function(onDone){
   function mkb(){return{x:50+Math.random()*(CW-100),y:CH+30,r:22+Math.random()*18,speed:.5+Math.random()*.5,color:COLORS[Math.floor(Math.random()*COLORS.length)],pop:false,pa:1};}
   function draw(){
     ctx.clearRect(0,0,CW,CH);
-    ctx.fillStyle='#1a2e24';ctx.fillRect(0,CH-4,CW,4);
+    ctx.fillStyle='#243a5e';ctx.fillRect(0,CH-4,CW,4);
     bubbles.forEach(b=>{
       if(!b.pop)b.y-=b.speed;else b.pa-=.06;
       if(b.pa<=0)return;
       ctx.globalAlpha=b.pop?b.pa:1;
       ctx.beginPath();ctx.arc(b.x,b.y,b.r*(b.pop?1.4:1),0,Math.PI*2);
       ctx.fillStyle=b.color;ctx.fill();
-      ctx.strokeStyle='rgba(255,255,255,.3)';ctx.lineWidth=2;ctx.stroke();
-      if(!b.pop){ctx.beginPath();ctx.arc(b.x-b.r*.3,b.y-b.r*.35,b.r*.22,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.4)';ctx.fill();}
+      ctx.strokeStyle='rgba(207,227,241,.3)';ctx.lineWidth=2;ctx.stroke();
+      if(!b.pop){ctx.beginPath();ctx.arc(b.x-b.r*.3,b.y-b.r*.35,b.r*.22,0,Math.PI*2);ctx.fillStyle='rgba(207,227,241,.4)';ctx.fill();}
     });
     ctx.globalAlpha=1;
     bubbles=bubbles.filter(b=>b.y>-60&&(!b.pop||b.pa>0));

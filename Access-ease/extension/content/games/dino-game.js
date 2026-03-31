@@ -4,13 +4,13 @@ window.AE_GAMES['dinosaur']=function(onDone){
   const W=500,H=200,GROUND=4,DX=48,DW=36,DSH=44,DDH=26,CW=18,BW=28,BH=18,BY=30,INSET=4;
   const overlay=document.createElement('div');
   overlay.id='ae-game-dino';
-  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;';
+  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(36,58,94,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:"Georgia","Times New Roman",serif;';
   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
-  canvas.style.cssText='background:#1a2e24;border-radius:12px;display:block;outline:none;';
+  canvas.style.cssText='background:#243a5e;border-radius:12px;display:block;outline:none;';
   canvas.tabIndex=0;
-  const hdr=document.createElement('div');hdr.style.cssText='color:#e0ede7;font-size:14px;font-weight:600;margin-bottom:10px;display:flex;gap:24px;align-items:center;';
-  hdr.innerHTML='<span id="ae-d-t">2:00</span><span id="ae-d-d">Dist: 0</span><span style="color:#6b9980;font-size:12px;">Space/↑ jump · ↓ duck</span>';
-  const skip=document.createElement('button');skip.textContent='End break ✓';skip.style.cssText='margin-top:12px;background:#2f6f5e;color:#fff;border:none;border-radius:8px;padding:9px 22px;font-size:14px;cursor:pointer;';skip.onclick=()=>finish();
+  const hdr=document.createElement('div');hdr.style.cssText='color:#cfe3f1;font-size:16px;font-weight:700;margin-bottom:12px;display:flex;gap:24px;align-items:center;font-family:"Courier New",Courier,monospace;';
+  hdr.innerHTML='<span id="ae-d-t">2:00</span><span id="ae-d-d">Dist: 0</span><span style="color:#5f86a6;font-size:14px;">Space/↑ jump · ↓ duck</span>';
+  const skip=document.createElement('button');skip.textContent='End break ✓';skip.style.cssText='margin-top:14px;background:#243a5e;color:#cfe3f1;border:none;border-radius:10px;padding:11px 24px;font-size:16px;cursor:pointer;font-family:"Courier New",Courier,monospace;font-weight:700;';skip.onclick=()=>finish();
   overlay.append(hdr,canvas,skip);document.body.appendChild(overlay);canvas.focus();
   const ctx=canvas.getContext('2d');
   let gs,screen,dead=false,raf=null,countT=null,duration=120;
@@ -65,19 +65,19 @@ window.AE_GAMES['dinosaur']=function(onDone){
   }
   function draw(){
     ctx.clearRect(0,0,W,H);
-    ctx.fillStyle='#2a4035';ctx.fillRect(0,H-GROUND,W,GROUND);
+    ctx.fillStyle='#5f86a6';ctx.fillRect(0,H-GROUND,W,GROUND);
     const dH=gs.duck?DDH:DSH;
-    ctx.fillStyle='#5cf0b4';ctx.fillRect(DX,H-GROUND-dH-gs.dy,DW,dH);
-    ctx.fillStyle='#0a1a14';ctx.fillRect(DX+DW-8,H-GROUND-dH-gs.dy+6,5,5);
+    ctx.fillStyle='#8fb6d8';ctx.fillRect(DX,H-GROUND-dH-gs.dy,DW,dH);
+    ctx.fillStyle='#243a5e';ctx.fillRect(DX+DW-8,H-GROUND-dH-gs.dy+6,5,5);
     gs.obs.forEach(o=>{
-      ctx.fillStyle=o.type==='cactus'?'#4ade80':'#fb923c';
+      ctx.fillStyle=o.type==='cactus'?'#5f86a6':'#8fb6d8';
       if(o.type==='cactus')ctx.fillRect(o.x,H-GROUND-o.h,CW,o.h);
       else ctx.fillRect(o.x,H-GROUND-BY-BH,BW,BH);
     });
   }
   function drawDead(){
-    draw();ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#e0ede7';ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.fillText('💥 Hit! Click or press any key to retry',W/2,H/2);
+    draw();ctx.fillStyle='rgba(36,58,94,.6)';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#cfe3f1';ctx.font='bold 18px "Courier New", Courier, monospace';ctx.textAlign='center';ctx.fillText('💥 Hit! Click or press any key to retry',W/2,H/2);
   }
   countT=setInterval(()=>{
     if(!gs.tLeft)return;gs.tLeft--;const m=Math.floor(gs.tLeft/60),s=gs.tLeft%60;

@@ -81,20 +81,20 @@ async function refreshDynamicStaticButton() {
     if (!isWeb) {
       btn.setAttribute("aria-pressed", "false");
       btn.textContent = "🎭 Static view: Unsupported on this page";
-      btn.style.color = "#b33a3a";
+        btn.style.color = "#243a5e";
       return;
     }
     const res = await chrome.tabs.sendMessage(tab.id, { action: "get-dynamic-static-status" });
     if (res?.blocked) {
       btn.setAttribute("aria-pressed", "false");
       btn.textContent = "🎭 Static view: Unavailable on this site";
-      btn.style.color = "#b33a3a";
+      btn.style.color = "#243a5e";
       return;
     }
     const on = res?.enabled === true;
     btn.setAttribute("aria-pressed", String(on));
     btn.textContent = on ? "🎭 Static view: On — click to restore" : "🎭 Static view: Off";
-    btn.style.color = on ? "#5cf0b4" : "";
+    btn.style.color = on ? "#8fb6d8" : "";
   } catch {
     btn.textContent = "🎭 Static view: Off";
   }
@@ -112,7 +112,7 @@ $("#dynamic-static-toggle")?.addEventListener("click", async () => {
     if (!isWeb) {
       showToast("Static view works on normal web pages only");
       btn.textContent = "🎭 Static view: Unsupported on this page";
-      btn.style.color = "#b33a3a";
+      btn.style.color = "#243a5e";
       btn.setAttribute("aria-pressed", "false");
       return;
     }
@@ -121,7 +121,7 @@ $("#dynamic-static-toggle")?.addEventListener("click", async () => {
     if (res?.blocked) {
       showToast("Static view is disabled on this site");
       btn.textContent = "🎭 Static view: Unavailable on this site";
-      btn.style.color = "#b33a3a";
+      btn.style.color = "#243a5e";
       btn.setAttribute("aria-pressed", "false");
       return;
     }
@@ -135,7 +135,7 @@ $("#dynamic-static-toggle")?.addEventListener("click", async () => {
       if (retry?.blocked) {
         showToast("Static view is disabled on this site");
         btn.textContent = "🎭 Static view: Unavailable on this site";
-        btn.style.color = "#b33a3a";
+        btn.style.color = "#243a5e";
         btn.setAttribute("aria-pressed", "false");
         return;
       }
@@ -228,13 +228,23 @@ function renderHiddenTabs(hidden) {
 
     const text = document.createElement("span");
     text.style.cssText =
-      "flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      "flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
     text.textContent = tab.title || "Tab";
 
     const showBtn = document.createElement("button");
     showBtn.style.cssText =
-      "flex-shrink:0;background:#2f6f5e;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;";
+      "flex-shrink:0;background:#0747a1;color:#ffffff;border:none;border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;";
     showBtn.textContent = "Show";
+
+    showBtn.addEventListener("mouseenter", () => {
+      showBtn.style.background = "#90cbf9";
+      showBtn.style.color = "#ffffff";
+    });
+
+    showBtn.addEventListener("mouseleave", () => {
+      showBtn.style.background = "#0747a1";
+      showBtn.style.color = "#ffffff";
+    });
 
     showBtn.addEventListener("click", async (e) => {
       e.stopPropagation();

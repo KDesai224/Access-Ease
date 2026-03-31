@@ -5,11 +5,11 @@
   left: 0;
   width: 100%;
   height: 56px;
-  background: hsla(0, 0%, 100%, 0.9);
+  background: #243a5e;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid hsla(217, 91%, 60%, 0.2);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid rgba(95, 134, 166, 0.25);
+  box-shadow: 0 4px 30px rgba(36, 58, 94, 0.18);
   z-index: 2147483647;
   display: flex;
   align-items: center;
@@ -17,10 +17,9 @@
   gap: 14px;
   padding: 0 16px;
   font-family:
-    "Segoe UI",
-    system-ui,
-    -apple-system,
-    sans-serif;
+    "Georgia",
+    "Times New Roman",
+    serif;
   transform: translateY(-100%);
   transition: transform 0.2s ease-out;
   overflow: visible;
@@ -32,14 +31,14 @@
   bottom: 0;
   width: 100%;
   height: 4px;
-  background: hsla(217, 91%, 60%, 0.15);
+  background: rgba(95, 134, 166, 0.18);
   pointer-events: none;
 }
 
 #ae-reading-progress-fill {
   width: 100%;
   height: 100%;
-  background: hsl(217, 91%, 60%);
+  background: #5f86a6;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 0.08s linear;
@@ -63,23 +62,22 @@
 .ae-completion-backdrop {
   position: absolute;
   inset: 0;
-  background: hsla(0, 0%, 0%, 0.14);
+  background: rgba(36, 58, 94, 0.18);
 }
 
 .ae-completion-card {
   position: relative;
   width: min(420px, calc(100vw - 32px));
-  background: hsl(0, 0%, 100%);
-  border: 2px solid hsl(142, 71%, 45%);
+  background: #243a5e;
+  border: 2px solid #8fb6d8;
   border-radius: 18px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 20px 60px rgba(36, 58, 94, 0.22);
   padding: 28px 24px 20px;
   text-align: center;
   font-family:
-    "Segoe UI",
-    system-ui,
-    -apple-system,
-    sans-serif;
+    "Courier New",
+    Courier,
+    monospace;
 }
 
 .ae-completion-icon {
@@ -90,7 +88,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: hsla(142, 71%, 45%, 0.16);
+  background: rgba(143, 182, 216, 0.16);
   font-size: 36px;
 }
 
@@ -98,14 +96,14 @@
   margin: 0;
   font-size: 38px;
   font-weight: 700;
-  color: hsl(222, 47%, 11%);
+  color: #fdf7ec;
   line-height: 1.2;
 }
 
 .ae-completion-card p {
   margin: 10px 0 18px;
   font-size: 22px;
-  color: hsl(222, 16%, 42%);
+  color: #fdf7ec;
   line-height: 1.35;
 }
 
@@ -113,9 +111,9 @@
   min-height: 40px;
   padding: 10px 16px;
   border-radius: 10px;
-  border: 1px solid hsl(142, 60%, 40%);
-  background: hsl(142, 71%, 45%);
-  color: hsl(0, 0%, 100%);
+  border: 1px solid rgba(143, 182, 216, 0.7);
+  background: #8fb6d8;
+  color: #243a5e;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -137,7 +135,7 @@
 }
 
 .ae-brand {
-  color: hsl(217, 91%, 60%);
+  color: #5f86a6;
   font-weight: 700;
   font-size: 14px;
   letter-spacing: -0.5px;
@@ -147,7 +145,7 @@
 .ae-divider {
   width: 1px;
   height: 28px;
-  background: hsl(214, 32%, 91%);
+  background: rgba(36, 58, 94, 0.2);
   margin: 0;
   flex-shrink: 0;
 }
@@ -178,9 +176,9 @@
   min-height: 40px;
   padding: 10px 10px;
   border-radius: 10px;
-  border: 1px solid hsl(214, 32%, 84%);
-  background: hsl(0, 0%, 100%);
-  color: hsl(222, 47%, 16%);
+  border: 1px solid rgba(95, 134, 166, 0.8);
+  background: #cfe3f1;
+  color: #243a5e;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
@@ -189,27 +187,27 @@
   transition: all 0.15s ease;
   font-family: inherit;
   white-space: nowrap;
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 2px 4px rgba(36, 58, 94, 0.08);
   flex-shrink: 0;
 }
 
 .ae-btn:hover {
-  background: hsla(217, 91%, 60%, 0.1);
-  border-color: hsla(217, 91%, 60%, 0.55);
-  color: hsl(217, 91%, 60%);
+  background: rgba(95, 134, 166, 0.18);
+  border-color: rgba(95, 134, 166, 0.7);
+  color: #5f86a6;
   transform: translateY(-1px);
 }
 
 .ae-btn:focus-visible {
-  outline: 2px solid hsla(217, 91%, 60%, 0.45);
+  outline: 2px solid rgba(95, 134, 166, 0.45);
   outline-offset: 1px;
 }
 
 .ae-btn.ae-active {
-  background: hsla(217, 91%, 60%, 0.16);
-  border-color: hsl(217, 91%, 60%);
-  color: hsl(217, 91%, 52%);
-  box-shadow: 0 0 0 1px hsla(217, 91%, 60%, 0.2);
+  background: rgba(95, 134, 166, 0.22);
+  border-color: #5f86a6;
+  color: #243a5e;
+  box-shadow: 0 0 0 1px rgba(95, 134, 166, 0.2);
 }
 
 /* Type Settings Popover */
@@ -217,11 +215,11 @@
   position: absolute;
   top: calc(100% + 10px);
   left: 0;
-  background: white;
-  border: 1px solid hsl(214, 32%, 91%);
+  background: #cfe3f1;
+  border: 1px solid rgba(95, 134, 166, 0.6);
   border-radius: 10px;
   padding: 16px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 8px 30px rgba(36, 58, 94, 0.15);
   display: none;
   min-width: 220px;
   font-family: inherit;
@@ -239,7 +237,7 @@
 
 .ae-annotation-help {
   font-size: 12px;
-  color: hsl(222, 16%, 40%);
+  color: #5f86a6;
   margin: 0 0 10px;
   line-height: 1.45;
 }
@@ -255,22 +253,22 @@
 
 .ae-annotation-empty {
   font-size: 12px;
-  color: hsl(222, 16%, 46%);
+  color: #5f86a6;
   margin: 0;
 }
 
 .ae-annotation-item {
-  border: 1px solid hsl(214, 32%, 88%);
+  border: 1px solid rgba(95, 134, 166, 0.7);
   border-radius: 10px;
-  background: hsl(210, 40%, 98%);
+  background: #cfe3f1;
   padding: 8px;
   display: grid;
   gap: 6px;
 }
 
 .ae-annotation-item-active {
-  border-color: hsl(217, 91%, 60%);
-  box-shadow: 0 0 0 2px hsla(217, 91%, 60%, 0.18);
+  border-color: #5f86a6;
+  box-shadow: 0 0 0 2px rgba(95, 134, 166, 0.22);
 }
 
 .ae-annotation-quote {
@@ -279,7 +277,7 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  color: hsl(217, 91%, 42%);
+  color: #5f86a6;
   font-size: 12px;
   font-weight: 700;
 }
@@ -290,7 +288,7 @@
 
 .ae-annotation-note {
   margin: 0;
-  color: hsl(222, 47%, 18%);
+  color: #243a5e;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -305,15 +303,15 @@
 
 .ae-annotation-remove {
   justify-self: end;
-  border: 1px solid hsl(0, 62%, 76%);
+  border: 1px solid rgba(36, 58, 94, 0.25);
   border-radius: 8px;
-  background: hsl(0, 100%, 98%);
-  color: hsl(0, 56%, 38%);
+  background: #cfe3f1;
+  color: #243a5e;
   cursor: pointer;
 }
 
 .ae-annotation-remove:hover {
-  background: hsl(0, 100%, 96%);
+  background: #cfe3f1;
 }
 
 .ae-annotation-clear:disabled {
@@ -335,7 +333,7 @@
 .ae-popover-label {
   font-size: 12px;
   font-weight: 500;
-  color: hsl(222, 47%, 11%);
+  color: #243a5e;
 }
 
 .ae-popover-controls {
@@ -348,9 +346,9 @@
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  border: 1px solid hsl(214, 32%, 91%);
-  background: white;
-  color: hsl(222, 47%, 11%);
+  border: 1px solid rgba(95, 134, 166, 0.6);
+  background: #cfe3f1;
+  color: #243a5e;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -362,14 +360,14 @@
 }
 
 .ae-ctrl-btn:hover {
-  border-color: hsl(217, 91%, 60%);
-  color: hsl(217, 91%, 60%);
+  border-color: #5f86a6;
+  color: #5f86a6;
 }
 
 .ae-ctrl-value {
   font-size: 12px;
   font-weight: 600;
-  color: hsl(222, 47%, 11%);
+  color: #243a5e;
   min-width: 36px;
   text-align: center;
 }
@@ -378,10 +376,10 @@
   position: absolute;
   z-index: 2147483647;
   width: min(300px, calc(100vw - 20px));
-  border: 1px solid hsl(214, 32%, 86%);
+  border: 1px solid rgba(95, 134, 166, 0.75);
   border-radius: 12px;
-  background: hsl(0, 0%, 100%);
-  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.18);
+  background: #cfe3f1;
+  box-shadow: 0 18px 36px rgba(36, 58, 94, 0.18);
   padding: 10px;
   display: none;
 }
@@ -393,22 +391,22 @@
 .ae-annotation-composer-head {
   font-size: 12px;
   font-weight: 700;
-  color: hsl(222, 47%, 14%);
+  color: #243a5e;
   margin-bottom: 6px;
 }
 
 .ae-annotation-text {
   width: 100%;
   min-height: 86px;
-  border: 1px solid hsl(214, 32%, 86%);
+  border: 1px solid rgba(95, 134, 166, 0.75);
   border-radius: 10px;
   padding: 8px;
-  font: 500 13px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+  font: 500 16px/1.6 "Courier New", Courier, monospace;
   resize: vertical;
 }
 
 .ae-annotation-text:focus-visible {
-  outline: 2px solid hsla(217, 91%, 60%, 0.5);
+  outline: 2px solid rgba(95, 134, 166, 0.5);
   outline-offset: 1px;
 }
 
@@ -428,20 +426,20 @@
 }
 
 .ae-annotation-save {
-  background: hsl(217, 91%, 56%);
-  border-color: hsl(217, 91%, 56%);
-  color: #fff;
+  background: #5f86a6;
+  border-color: #5f86a6;
+  color: #cfe3f1;
 }
 
 .ae-annotation-anchor {
-  background: hsla(45, 100%, 56%, 0.25);
-  border-bottom: 2px solid hsl(44, 93%, 48%);
+  background: rgba(143, 182, 216, 0.25);
+  border-bottom: 2px solid #8fb6d8;
   border-radius: 2px;
   cursor: pointer;
 }
 
 .ae-annotation-anchor:focus-visible {
-  outline: 2px solid hsl(217, 91%, 56%);
+  outline: 2px solid #5f86a6;
   outline-offset: 2px;
 }
 
@@ -451,10 +449,10 @@
 
 @keyframes ae-annotation-pulse {
   0% {
-    background: hsla(217, 91%, 56%, 0.35);
+    background: rgba(95, 134, 166, 0.35);
   }
   100% {
-    background: hsla(45, 100%, 56%, 0.25);
+    background: rgba(143, 182, 216, 0.25);
   }
 }
 
@@ -464,9 +462,9 @@
   left: 0;
   width: 100%;
   height: 40px;
-  background: hsla(217, 91%, 60%, 0.1);
-  border-top: 1px solid hsla(217, 91%, 60%, 0.3);
-  border-bottom: 1px solid hsla(217, 91%, 60%, 0.3);
+  background: rgba(95, 134, 166, 0.12);
+  border-top: 1px solid rgba(95, 134, 166, 0.35);
+  border-bottom: 1px solid rgba(95, 134, 166, 0.35);
   pointer-events: none;
   z-index: 2147483646;
   display: none;
@@ -483,7 +481,7 @@
   position: fixed;
   left: 0;
   width: 100%;
-  background: hsla(0, 0%, 0%, 0.03);
+  background: rgba(36, 58, 94, 0.05);
   pointer-events: none;
   z-index: 2147483645;
   display: none;
@@ -505,7 +503,7 @@ body.ae-highlighter-active * {
 }
 
 .ae-highlight {
-  background-color: hsl(48, 100%, 88%) !important;
+  background-color: #8fb6d8 !important;
   border-radius: 2px;
 }
 
@@ -527,21 +525,21 @@ body.ae-bar-active {
   justify-content: space-between;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(92, 240, 180, 0.3);
-  background: rgba(47, 111, 94, 0.1);
-  color: #e0ede7;
-  font-size: 14px;
+  border: 1px solid rgba(143, 182, 216, 0.35);
+  background: rgba(95, 134, 166, 0.12);
+  color: #243a5e;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
   text-align: left;
 }
 .ae-game-choice:hover {
-  background: rgba(47, 111, 94, 0.25);
-  border-color: #5cf0b4;
+  background: rgba(95, 134, 166, 0.25);
+  border-color: #8fb6d8;
 }
 .ae-game-choice span {
   font-size: 11px;
-  color: #6b9980;
+  color: #5f86a6;
   font-weight: 400;
 }

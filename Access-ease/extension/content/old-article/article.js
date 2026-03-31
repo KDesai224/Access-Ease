@@ -8,7 +8,7 @@
     highlighterActive: false,
     annotationMode: false,
     annotations: [],
-    fontSize: 16, // px
+    fontSize: 20, // px (accessibility-friendly default)
     lineHeight: 1.6,
     rulerWidth: 40, // px
     rulerPointerY: null,
@@ -382,6 +382,7 @@
     );
     targets.forEach((el) => {
       if (el.closest("#access-ease-bar")) return;
+      el.style.fontFamily = '"Georgia", "Times New Roman", serif';
       el.style.fontSize = state.fontSize + "px";
       el.style.lineHeight = String(state.lineHeight);
     });

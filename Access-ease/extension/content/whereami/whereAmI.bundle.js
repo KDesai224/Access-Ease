@@ -490,10 +490,10 @@ class ClaudeSummaryProvider {
           const statusEl = widget.querySelector('#wai-transcript-status');
           if (transcriptText) {
             statusEl.textContent = 'Using video transcript';
-            statusEl.style.color = '#5cf0b4';
+            statusEl.style.color = '#8fb6d8';
           } else {
             statusEl.textContent = 'No transcript — using title as context';
-            statusEl.style.color = '#f7c56a';
+            statusEl.style.color = '#5f86a6';
           }
  
           const text = await provider.summarize(request, transcriptText);
@@ -521,7 +521,7 @@ class ClaudeSummaryProvider {
     widget.querySelector('#wai-tag').textContent               = request.optionLabel;
     widget.querySelector('#wai-range').textContent             = `${request.formattedStart} to ${request.formattedEnd}`;
     widget.querySelector('#wai-transcript-status').textContent  = 'Fetching transcript...';
-    widget.querySelector('#wai-transcript-status').style.color  = '#7878a0';
+    widget.querySelector('#wai-transcript-status').style.color  = '#5f86a6';
     widget.querySelector('#wai-body').innerHTML                = '<span class="wai-spinner"></span> Generating catch-up...';
     widget.querySelector('#wai-summary').setAttribute('aria-hidden', 'false');
   }

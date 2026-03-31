@@ -100,20 +100,20 @@
       #${TOGGLE_ID} {
         position: fixed;
         z-index: 2147483645;
-        width: 52px;
-        height: 52px;
+        width: 56px;
+        height: 56px;
         border: none;
         border-radius: 999px;
-        background: linear-gradient(160deg, #1e88e5 0%, #1565c0 55%, #0d47a1 100%);
-        color: #fff;
+        background: linear-gradient(160deg, #8fb6d8 0%, #5f86a6 55%, #243a5e 100%);
+        color: #cfe3f1;
         display: none;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         pointer-events: all;
         box-shadow:
-          0 6px 18px rgba(13, 71, 161, 0.4),
-          0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+          0 8px 22px rgba(36, 58, 94, 0.35),
+          0 0 0 1px rgba(207, 227, 241, 0.12) inset;
       }
 
       #${TOGGLE_ID}.ae-yt-eye-visible {
@@ -121,20 +121,20 @@
       }
 
       #${TOGGLE_ID}:focus-visible {
-        outline: 3px solid #90caf9;
+        outline: 3px solid #8fb6d8;
         outline-offset: 3px;
       }
 
       #${TOGGLE_ID}.ae-yt-eye-unblurred {
-        background: linear-gradient(160deg, #546e7a 0%, #37474f 100%);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+        background: linear-gradient(160deg, #5f86a6 0%, #243a5e 100%);
+        box-shadow: 0 8px 22px rgba(36, 58, 94, 0.28);
       }
 
       .ae-yt-modal-overlay {
         position: fixed;
         inset: 0;
         z-index: 2147483646;
-        background: rgba(0, 0, 0, 0.45);
+        background: rgba(36, 58, 94, 0.45);
         display: grid;
         place-items: center;
       }
@@ -146,11 +146,11 @@
         max-height: min(85vh, 560px);
         overflow-y: auto;
         border-radius: 16px;
-        border: 1px solid #2d3d36;
-        background: #121816;
-        color: #e8f0ec;
+        border: 1px solid #5f86a6;
+        background: #243a5e;
+        color: #cfe3f1;
         padding: 18px;
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 16px 40px rgba(36, 58, 94, 0.35);
         font-size: 1.0625rem;
         line-height: 1.5;
       }
@@ -164,7 +164,7 @@
 
       .ae-yt-dialog h3 {
         margin: 0 0 12px;
-        font: 700 1.375rem/1.3 system-ui, sans-serif;
+        font: 700 1.5rem/1.2 "Courier New", Courier, monospace;
       }
 
       .ae-yt-dialog.ae-yt-dialog--prominent h3 {
@@ -174,7 +174,7 @@
 
       .ae-yt-dialog p {
         margin: 0 0 14px;
-        font: 500 1.0625rem/1.55 system-ui, sans-serif;
+        font: 600 1.15rem/1.65 "Courier New", Courier, monospace;
       }
 
       .ae-yt-dialog.ae-yt-dialog--prominent p {
@@ -196,7 +196,7 @@
         border: 1px solid transparent;
         padding: 0 16px;
         cursor: pointer;
-        font: 600 1.0625rem/1 system-ui, sans-serif;
+        font: 700 1.15rem/1 "Courier New", Courier, monospace;
       }
 
       .ae-yt-dialog--prominent .ae-yt-btn {
@@ -207,13 +207,13 @@
 
       .ae-yt-btn-secondary {
         background: transparent;
-        border-color: #2d3d36;
-        color: #e8f0ec;
+        border-color: #5f86a6;
+        color: #cfe3f1;
       }
 
       .ae-yt-btn-primary {
-        background: #2f6f5e;
-        color: #fff;
+        background: #243a5e;
+        color: #cfe3f1;
       }
 
       .ae-yt-rec-list {
@@ -229,15 +229,15 @@
         display: block;
         padding: 10px 12px;
         border-radius: 10px;
-        background: #1a2420;
-        border: 1px solid #2d3d36;
-        color: #b8e6d4;
+        background: #cfe3f1;
+        border: 1px solid #5f86a6;
+        color: #243a5e;
         text-decoration: none;
         font-size: 1rem;
       }
 
       .ae-yt-rec-list a:hover {
-        border-color: #5a9e8c;
+        border-color: #8fb6d8;
       }
 
       .ae-yt-dialog--prominent .ae-yt-rec-list a {
@@ -247,7 +247,7 @@
 
       .ae-yt-summary-note {
         font-size: 1rem;
-        color: #b8c9c0;
+        color: #cfe3f1;
         margin-top: 10px;
         white-space: pre-wrap;
       }
@@ -255,7 +255,7 @@
       .ae-yt-dialog--prominent .ae-yt-summary-note {
         font-size: 1.0625rem;
         line-height: 1.58;
-        color: #d0ddd6;
+        color: #cfe3f1;
       }
     `;
     document.documentElement.appendChild(style);
@@ -897,9 +897,9 @@
     overlay.style.cssText = [
       "position:fixed","bottom:90px","left:50%","transform:translateX(-50%)",
       "z-index:2147483630","pointer-events:none","max-width:70vw","text-align:center",
-      "font:600 1.1rem/1.4 system-ui,sans-serif",
-      "color:#fff","text-shadow:0 1px 6px #000,0 0 12px #000",
-      "background:rgba(0,0,0,.6)","border-radius:8px",
+      "font:700 1.25rem/1.5 \"Georgia\",\"Times New Roman\",serif",
+      "color:#cfe3f1","text-shadow:0 1px 6px rgba(36,58,94,0.7),0 0 12px rgba(36,58,94,0.4)",
+      "background:rgba(36,58,94,.75)","border-radius:10px",
       "padding:6px 14px","opacity:0","transition:opacity .2s",
     ].join(";");
     document.body.appendChild(overlay);

@@ -155,36 +155,36 @@
       overlay.id = OVERLAY_ID;
       overlay.style.cssText = [
         'position:fixed','inset:0','z-index:2147483646',
-        'background:#f7f7f5','overflow-y:auto','overflow-x:hidden',
-        'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
-        'color:#1a1a1a','line-height:1.6',
+        'background:#243a5e','overflow-y:auto','overflow-x:hidden',
+        'font-family:"Georgia","Times New Roman",serif',
+        'color:#fdf7ec','line-height:1.7','font-size:1.15rem',
       ].join(';');
   
       // Toolbar
       const toolbar = document.createElement('div');
       toolbar.style.cssText = [
-        'position:sticky','top:0','z-index:10','background:#fff',
-        'border-bottom:2px solid #e8e8e8','padding:12px 24px',
+        'position:sticky','top:0','z-index:10','background:#243a5e',
+        'border-bottom:2px solid #5f86a6','padding:16px 28px',
         'display:flex','align-items:center','justify-content:space-between',
-        'box-shadow:0 2px 8px rgba(0,0,0,.06)',
+        'box-shadow:0 2px 10px rgba(36,58,94,.12)',
       ].join(';');
   
       const left = document.createElement('div');
       left.style.cssText = 'display:flex;align-items:center;gap:10px;';
       const dot = document.createElement('div');
-      dot.style.cssText = 'width:22px;height:22px;background:#2f6f5e;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;';
+      dot.style.cssText = 'width:22px;height:22px;background:#243a5e;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;';
       const dotTxt = document.createElement('span');
       dotTxt.textContent = 'AE';
-      dotTxt.style.cssText = 'color:#fff;font-size:9px;font-weight:900;';
+      dotTxt.style.cssText = 'color:#cfe3f1;font-size:11px;font-weight:900;';
       dot.appendChild(dotTxt);
       const lbl = document.createElement('span');
-      lbl.style.cssText = 'font-size:13px;color:#555;';
-      lbl.innerHTML = '<strong style="color:#2f6f5e;">Simplified view</strong> <span style="color:#bbb;">·</span> <span style="color:#999;">animations &amp; clutter removed</span>';
+      lbl.style.cssText = 'font-size:15px;color:#5f86a6;';
+      lbl.innerHTML = '<strong style="color:#243a5e;">Simplified view</strong> <span style="color:#5f86a6;">·</span> <span style="color:#243a5e;">animations &amp; clutter removed</span>';
       left.append(dot, lbl);
   
       const restoreBtn = document.createElement('button');
       restoreBtn.textContent = '✕ Show original';
-      restoreBtn.style.cssText = 'background:none;border:1px solid #ccc;border-radius:20px;padding:5px 14px;font-size:12px;color:#666;cursor:pointer;';
+      restoreBtn.style.cssText = 'background:none;border:1px solid #5f86a6;border-radius:20px;padding:8px 18px;font-size:14px;color:#243a5e;cursor:pointer;font-family:"Courier New",Courier,monospace;font-weight:700;';
       restoreBtn.addEventListener('click', () => {
         disable();
         chrome.storage.local.set({ dynamicStaticEnabled: false });
@@ -194,7 +194,7 @@
   
       // Content — full width container
       const wrap = document.createElement('div');
-      wrap.style.cssText = 'max-width:680px;margin:0 auto;padding:40px 32px 80px;';
+      wrap.style.cssText = 'max-width:680px;margin:0 auto;padding:48px 32px 96px;';
   
       // Single hero image (max 1, must have alt text or be in a figure)
       if (image) {
@@ -210,7 +210,7 @@
       if (title) {
         const h1 = document.createElement('h1');
         h1.textContent = title;
-        h1.style.cssText = 'font-size:1.875rem;font-weight:800;line-height:1.25;margin:0 0 14px;color:#111;letter-spacing:-.02em;';
+        h1.style.cssText = 'font-size:2.15rem;font-weight:900;line-height:1.25;margin:0 0 18px;color:#243a5e;letter-spacing:-.02em;';
         wrap.appendChild(h1);
       }
   
@@ -218,14 +218,14 @@
       if (desc && desc !== title) {
         const p = document.createElement('p');
         p.textContent = desc;
-        p.style.cssText = 'font-size:1.0625rem;color:#555;margin:0 0 28px;line-height:1.65;border-left:3px solid #2f6f5e;padding-left:14px;';
+        p.style.cssText = 'font-size:1.25rem;color:#5f86a6;margin:0 0 32px;line-height:1.7;border-left:3px solid #243a5e;padding-left:16px;';
         wrap.appendChild(p);
       }
   
       // Divider if we have sections
       if (sections.length > 0 && (title || desc)) {
         const hr = document.createElement('hr');
-        hr.style.cssText = 'border:none;border-top:1px solid #e5e5e5;margin:0 0 24px;';
+        hr.style.cssText = 'border:none;border-top:1px solid #5f86a6;margin:0 0 24px;';
         wrap.appendChild(hr);
       }
   
@@ -236,20 +236,20 @@
           el = document.createElement(block.level === 2 ? 'h2' : 'h3');
           el.textContent = block.text;
           el.style.cssText = block.level === 2
-            ? 'font-size:1.25rem;font-weight:700;margin:28px 0 6px;color:#111;'
-            : 'font-size:1.0625rem;font-weight:600;margin:20px 0 4px;color:#333;';
+            ? 'font-size:1.45rem;font-weight:800;margin:28px 0 8px;color:#243a5e;'
+            : 'font-size:1.25rem;font-weight:700;margin:20px 0 6px;color:#5f86a6;';
         } else {
           el = document.createElement('p');
           el.textContent = block.text;
-          el.style.cssText = 'font-size:1.0625rem;line-height:1.8;margin:0 0 16px;color:#444;';
+          el.style.cssText = 'font-size:1.25rem;line-height:1.9;margin:0 0 18px;color:#243a5e;';
         }
         if (el) wrap.appendChild(el);
       });
   
       if (!sections.length && !desc) {
         const note = document.createElement('div');
-        note.style.cssText = 'text-align:center;padding:60px 20px;color:#999;';
-        note.innerHTML = '<div style="font-size:2rem;margin-bottom:12px">📄</div><p style="font-size:14px">This page is mostly visual — not much readable text to show.</p>';
+        note.style.cssText = 'text-align:center;padding:60px 20px;color:#5f86a6;';
+        note.innerHTML = '<div style="font-size:2.25rem;margin-bottom:12px">📄</div><p style="font-size:16px">This page is mostly visual — not much readable text to show.</p>';
         wrap.appendChild(note);
       }
   

@@ -15,7 +15,7 @@ function updateHiddenBadge(n) {
   const text = n > 0 ? String(n) : "";
   try {
     chrome.action.setBadgeText({ text });
-    chrome.action.setBadgeBackgroundColor({ color: "#2f6f5e" });
+    chrome.action.setBadgeBackgroundColor({ color: "#243a5e" });
   } catch {
     /* ignore badge failures */
   }

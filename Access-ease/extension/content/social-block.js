@@ -29,18 +29,18 @@
       overlay.id = BLOCK_ID;
       overlay.style.cssText = [
         'position:fixed', 'inset:0', 'z-index:2147483647',
-        'background:#f7f7f5',
+        'background:#243a5e',
         'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center',
-        'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+        'font-family:"Georgia","Times New Roman",serif',
         'padding:24px',
       ].join(';');
   
       const card = document.createElement('div');
       card.style.cssText = [
         'max-width:420px', 'width:100%', 'text-align:center',
-        'background:#fff', 'border-radius:20px',
-        'padding:40px 32px', 'box-shadow:0 8px 40px rgba(0,0,0,.10)',
-        'border:1px solid #e8e8e8',
+        'background:#243a5e', 'border-radius:20px',
+        'padding:44px 32px', 'box-shadow:0 8px 40px rgba(15,23,42,.4)',
+        'border:1px solid #5f86a6',
       ].join(';');
   
       // Icon
@@ -51,12 +51,12 @@
       // Heading
       const heading = document.createElement('h1');
       heading.textContent = `${siteLabel} is blocked`;
-      heading.style.cssText = 'font-size:1.5rem;font-weight:800;color:#111;margin:0 0 10px;';
+      heading.style.cssText = 'font-size:2rem;font-weight:800;color:#fdf7ec;margin:0 0 12px;';
   
       // Message
       const msg = document.createElement('p');
       msg.textContent = 'Access-Ease is keeping you focused. Social media can wait.';
-      msg.style.cssText = 'font-size:1rem;color:#666;line-height:1.6;margin:0 0 32px;';
+      msg.style.cssText = 'font-size:1.2rem;color:#fdf7ec;line-height:1.8;margin:0 0 36px;';
   
       // Buttons
       const btnRow = document.createElement('div');
@@ -65,9 +65,9 @@
       const backBtn = document.createElement('button');
       backBtn.textContent = '← Go back';
       backBtn.style.cssText = [
-        'background:#2f6f5e', 'color:#fff', 'border:none',
+        'background:#243a5e', 'color:#fdf7ec', 'border:none',
         'border-radius:12px', 'padding:14px 24px',
-        'font-size:1rem', 'font-weight:600', 'cursor:pointer',
+        'font-size:1.2rem', 'font-weight:700', 'cursor:pointer',
         'width:100%',
       ].join(';');
       backBtn.addEventListener('click', () => history.back());
@@ -75,9 +75,9 @@
       const snoozeBtn = document.createElement('button');
       snoozeBtn.textContent = 'Snooze block for 15 minutes';
       snoozeBtn.style.cssText = [
-        'background:none', 'color:#888', 'border:1px solid #ddd',
+        'background:none', 'color:#fdf7ec', 'border:1px solid #5f86a6',
         'border-radius:12px', 'padding:12px 24px',
-        'font-size:.9rem', 'cursor:pointer', 'width:100%',
+        'font-size:1.1rem', 'cursor:pointer', 'width:100%',
       ].join(';');
       snoozeBtn.addEventListener('click', () => {
         chrome.storage.local.set({ [SNOOZE_KEY]: Date.now() + 15 * 60 * 1000 });
@@ -88,7 +88,7 @@
   
       // AE badge at bottom
       const badge = document.createElement('p');
-      badge.style.cssText = 'font-size:11px;color:#bbb;margin:24px 0 0;';
+      badge.style.cssText = 'font-size:14px;color:#fdf7ec;margin:24px 0 0;';
       badge.innerHTML = 'Access-Ease · <span style="cursor:pointer;text-decoration:underline;" id="ae-disable-block">disable site blocking</span>';
   
       card.append(icon, heading, msg, btnRow, badge);
