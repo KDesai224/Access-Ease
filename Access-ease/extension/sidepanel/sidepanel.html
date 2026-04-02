@@ -12,7 +12,7 @@
         <span class="logo" aria-hidden="true">◇</span>
         <div>
           <h1>Access-Ease</h1>
-          <p class="tagline">Fewer tabs in view. Same pages, less noise.</p>
+          <p class="tagline">Fewer tabs. Less noise.</p>
         </div>
       </div>
       <button type="button" class="btn ghost" id="btn-options" aria-label="Open settings">
@@ -20,81 +20,85 @@
       </button>
     </header>
 
-    <section class="card" aria-labelledby="social-block-heading">
-      <h2 id="social-block-heading" class="h2">Social media blocking</h2>
-      <p class="hint subtle">Block Instagram, Facebook, X, TikTok, Reddit, Snapchat, Threads, Pinterest, and LinkedIn. You can snooze for 15 min on any blocked page.</p>
-      <label class="yt-focus-label">
-        <input type="checkbox" id="social-block-toggle" checked />
-        <span>Block social media sites</span>
-      </label>
-    </section>
+    <div class="body-content">
 
-    <section class="card" aria-labelledby="yt-focus-side-heading">
-      <h2 id="yt-focus-side-heading" class="h2">YouTube focus</h2>
-      <p class="hint subtle">
-        Blur the recommendations column, optional navigation check, and frustration detection on watch
-        pages. <strong>Where am I?</strong> is the purple <strong>bottom-right</strong> button on the
-        video page (shows after the player loads) for catch-up summaries.
-      </p>
-      <label class="yt-focus-label">
-        <input type="checkbox" id="yt-focus-toggle" checked />
-        <span>Enable YouTube focus features</span>
-      </label>
-    </section>
+      <section class="card" aria-labelledby="social-block-heading">
+        <h2 id="social-block-heading" class="h2">Social media blocking</h2>
+        <p class="hint subtle">Blocks Instagram, Facebook, X, TikTok, Reddit, Snapchat, Threads, Pinterest, and LinkedIn. Snooze for 15 min on any blocked page.</p>
+        <label class="yt-focus-label">
+          <span>Block social media sites</span>
+          <input type="checkbox" id="social-block-toggle" checked />
+        </label>
+      </section>
 
-    <section class="card" aria-labelledby="max-strip-heading">
-      <h2 id="max-strip-heading" class="h2">How many tabs stay visible</h2>
-      <p class="hint subtle">Tabs beyond this limit are hidden from Chrome's tab bar — still open, use the list below to jump to any.</p>
-      <div class="inline-stepper" role="group" aria-label="Max visible tabs">
-        <button type="button" class="btn ghost step-btn" id="sp-max-minus" aria-label="Fewer">−</button>
-        <span class="step-value" id="sp-max-value" aria-live="polite">3</span>
-        <button type="button" class="btn ghost step-btn" id="sp-max-plus" aria-label="More">+</button>
-      </div>
-    </section>
+      <section class="card" aria-labelledby="yt-focus-side-heading">
+        <h2 id="yt-focus-side-heading" class="h2">YouTube focus</h2>
+        <p class="hint subtle">Blurs recommendations, idle pause, frustration detection, and the <strong>Where Am I?</strong> recap button on watch pages.</p>
+        <label class="yt-focus-label">
+          <span>Enable YouTube focus</span>
+          <input type="checkbox" id="yt-focus-toggle" checked />
+        </label>
+      </section>
 
-    <section class="card resting" aria-labelledby="rest-heading">
-      <button type="button" class="rest-toggle" id="rest-toggle" aria-expanded="true" aria-controls="rest-panel">
-        <span class="rest-label" id="rest-heading">Hidden tabs</span>
-        <span class="badge" id="hidden-count" aria-live="polite">0</span>
-        <span class="chev" aria-hidden="true"></span>
-      </button>
-      <div id="rest-panel" class="rest-panel">
-        <p class="hint subtle">Click any tab to bring it back into view.</p>
-        <ul id="hidden-list" class="tab-list" role="list"></ul>
-      </div>
-    </section>
+      <section class="card" aria-labelledby="max-strip-heading">
+        <h2 id="max-strip-heading" class="h2">Visible tabs</h2>
+        <p class="hint subtle">Tabs beyond this limit are hidden from the tab bar — still open, never lost.</p>
+        <div class="inline-stepper" role="group" aria-label="Max visible tabs">
+          <button type="button" class="step-btn" id="sp-max-minus" aria-label="Fewer">−</button>
+          <span class="step-value" id="sp-max-value" aria-live="polite">3</span>
+          <button type="button" class="step-btn" id="sp-max-plus" aria-label="More">+</button>
+        </div>
+      </section>
 
-    <section class="card compact" aria-label="Quick stats">
-      <div class="stats">
-        <div><span class="stat-num" id="stat-total">0</span><span class="stat-label">total tabs</span></div>
-        <div><span class="stat-num" id="stat-hidden">0</span><span class="stat-label">hidden</span></div>
-      </div>
-      <button type="button" class="btn primary" id="btn-refresh">Refresh</button>
-    </section>
-
-    <section class="card" aria-labelledby="article-tools-heading">
-      <h2 id="article-tools-heading" class="h2">Page tools</h2>
-      <p class="hint subtle">Reading tools appear automatically on articles and news pages.</p>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <button type="button" class="btn primary" id="article-tools-toggle" aria-pressed="false">
-          Enable reading tools
+      <section class="card resting" aria-labelledby="rest-heading">
+        <button type="button" class="rest-toggle" id="rest-toggle" aria-expanded="true" aria-controls="rest-panel">
+          <span class="rest-label" id="rest-heading">Hidden tabs</span>
+          <span class="badge" id="hidden-count" aria-live="polite">0</span>
+          <span class="chev" aria-hidden="true"></span>
         </button>
-        <button type="button" class="btn ghost" id="dynamic-static-toggle" aria-pressed="false">
-          🎭 Simplified view: Off
-        </button>
-      </div>
-      <p class="hint subtle" style="margin-top:8px;">Simplified view extracts readable content, removing animations and clutter. If it says unavailable, reload the page first.</p>
-    </section>
+        <div id="rest-panel" class="rest-panel">
+          <p class="hint subtle">Click any tab to bring it back into view.</p>
+          <ul id="hidden-list" class="tab-list" role="list"></ul>
+        </div>
+      </section>
 
-    <section class="card" aria-labelledby="help-heading">
-      <h2 id="help-heading" class="h2">Help &amp; setup</h2>
-      <p class="hint subtle">
-        AI features (Where Am I recap, Pop Quiz) need a Claude API key. Add it in Options.
-      </p>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <button type="button" class="btn primary" id="btn-options-shortcut">⚙ Open Options (add API key)</button>
-      </div>
-    </section>
+      <section class="card compact" aria-label="Quick stats">
+        <div class="stats">
+          <div>
+            <span class="stat-num" id="stat-total">0</span>
+            <span class="stat-label">total tabs</span>
+          </div>
+          <div>
+            <span class="stat-num" id="stat-hidden">0</span>
+            <span class="stat-label">hidden</span>
+          </div>
+        </div>
+        <button type="button" class="btn primary" id="btn-refresh">Refresh</button>
+      </section>
+
+      <section class="card" aria-labelledby="article-tools-heading">
+        <h2 id="article-tools-heading" class="h2">Page tools</h2>
+        <p class="hint subtle">Reading tools appear automatically on articles and news pages.</p>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <button type="button" class="btn primary" id="article-tools-toggle" aria-pressed="false">
+            Enable reading tools
+          </button>
+          <button type="button" class="btn primary" id="dynamic-static-toggle" aria-pressed="false">
+            🎭 Simplified view: Off
+          </button>
+        </div>
+        <p class="hint subtle" style="margin-top:8px;">Simplified view extracts readable content, removing animations and clutter. If it says unavailable, reload the page first.</p>
+      </section>
+
+      <section class="card" aria-labelledby="help-heading">
+        <h2 id="help-heading" class="h2">Help &amp; setup</h2>
+        <p class="hint subtle">AI features (Where Am I recap, Pop Quiz) need a Claude API key. Add it in Options.</p>
+        <button type="button" class="btn primary" id="btn-options-shortcut">
+          ⚙ Open Options
+        </button>
+      </section>
+
+    </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script src="sidepanel.js" type="module"></script>
