@@ -165,8 +165,7 @@
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes.breakGamesEnab
-[2/4/2026 2:00 pm] Ridheema Sharma: led) return;
+    if (area !== 'local' || !changes.breakGamesEnabled) return;
     if (!changes.breakGamesEnabled.newValue) {
       if (breakTimer) { clearTimeout(breakTimer); breakTimer = null; }
     } else {
