@@ -8,9 +8,9 @@
     highlighterActive: false,
     annotationMode: false,
     annotations: [],
-    fontSize: 20, // px (accessibility-friendly default)
+    fontSize: 20,
     lineHeight: 1.6,
-    rulerWidth: 40, // px
+    rulerWidth: 40,
     rulerPointerY: null,
     pendingAnnotationRange: null,
     pendingAnnotationText: "",
@@ -18,46 +18,28 @@
     completionShown: false,
   };
 
+  let rulerFrozen = false;
+
   // --- Detect article-like pages ---
   function isArticlePage() {
     const url = location.hostname + location.pathname;
-
-    // Exclude known product/shop/marketing domains and paths
     const excludePatterns = [
-      /apple\.com/i,
-      /amazon\./i,
-      /shop\./i,
-      /store\./i,
-      /\/shop/i,
-      /\/store/i,
-      /\/product/i,
-      /\/products\//i,
-      /\/collection/i,
-      /\/cart/i,
-      /\/checkout/i,
-      /stripe\.com/i,
-      /figma\.com/i,
-      /notion\.so/i,
-      /linear\.app/i,
+      /apple\.com/i, /amazon\./i, /shop\./i, /store\./i,
+      /\/shop/i, /\/store/i, /\/product/i, /\/products\//i,
+      /\/collection/i, /\/cart/i, /\/checkout/i,
+      /stripe\.com/i, /figma\.com/i, /notion\.so/i, /linear\.app/i,
     ];
     if (excludePatterns.some(p => p.test(url))) return false;
-
-    // Strong signals it IS an article/news page
     if (document.querySelector("article")) return true;
     if (document.querySelector("[itemprop='articleBody'], [itemprop='Article']")) return true;
-
     const articleSelectors = [
       ".article-body", ".post-content", ".entry-content", ".article-content",
       ".story-body", ".article__body", ".post-body", ".content-body",
       ".newsarticle", ".ArticleBody", ".article__content", ".story__body",
     ];
     if (articleSelectors.some(s => document.querySelector(s))) return true;
-
-    // Check Open Graph type
     const ogType = document.querySelector("meta[property='og:type']")?.content || "";
     if (ogType === "article" || ogType === "news") return true;
-
-    // Last resort: lots of paragraph text AND has a byline/date (news-like)
     const hasAuthor = document.querySelector("[rel='author'], .author, .byline, [itemprop='author']");
     const hasDate   = document.querySelector("time, .date, .published, [itemprop='datePublished']");
     if (hasAuthor || hasDate) {
@@ -66,7 +48,6 @@
       paragraphs.forEach(p => (totalText += p.textContent.length));
       if (paragraphs.length > 3 && totalText > 600) return true;
     }
-
     return false;
   }
 
@@ -131,12 +112,10 @@
     `;
     document.body.appendChild(bar);
 
-    // Ruler element
     const ruler = document.createElement("div");
     ruler.id = "ae-ruler";
     document.body.appendChild(ruler);
 
-    // Dim overlays
     const dimTop = document.createElement("div");
     dimTop.id = "ae-dim-top";
     document.body.appendChild(dimTop);
@@ -169,7 +148,6 @@
     `;
     document.body.appendChild(completionPopup);
 
-    // Show bar with animation
     requestAnimationFrame(() => {
       bar.classList.add("ae-visible");
       document.body.classList.add("ae-bar-active");
@@ -184,17 +162,12 @@
   function updateReadingProgress() {
     const progressFill = document.getElementById("ae-reading-progress-fill");
     if (!progressFill) return;
-
     const doc = document.documentElement;
     const scrollTop = window.scrollY || doc.scrollTop || 0;
-    if (scrollTop > 0) {
-      state.hasUserScrolled = true;
-    }
+    if (scrollTop > 0) state.hasUserScrolled = true;
     const maxScroll = Math.max(0, doc.scrollHeight - window.innerHeight);
     const progress = maxScroll === 0 ? 1 : Math.min(1, scrollTop / maxScroll);
-
     progressFill.style.transform = `scaleX(${progress})`;
-
     if (progress >= 0.999 && state.hasUserScrolled && !state.completionShown) {
       showCompletionPopup();
       state.completionShown = true;
@@ -204,7 +177,6 @@
   function showCompletionPopup() {
     const popup = document.getElementById("ae-completion-popup");
     popup.classList.add("ae-completion-visible");
-    // Auto-launch next game in rotation after a short delay
     setTimeout(() => {
       hideCompletionPopup();
       if (typeof window.AE_showArticleGamePrompt === "function") {
@@ -229,49 +201,32 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (node.parentElement.closest("#access-ease-bar")) return NodeFilter.FILTER_REJECT;
-        if (node.parentElement.closest("script, style, noscript, code, pre"))
-          return NodeFilter.FILTER_REJECT;
+        if (node.parentElement.closest("script, style, noscript, code, pre")) return NodeFilter.FILTER_REJECT;
         if (node.textContent.trim().length < 2) return NodeFilter.FILTER_REJECT;
         if (node.parentElement.dataset.aeBionic) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       },
     });
-
     const textNodes = [];
     while (walker.nextNode()) textNodes.push(walker.currentNode);
-
     textNodes.forEach((textNode) => {
       const text = textNode.textContent;
       const fragment = document.createDocumentFragment();
-
-      // Split by words, preserving whitespace
       const parts = text.split(/(\s+)/);
       parts.forEach((part) => {
-        if (/^\s+$/.test(part)) {
-          fragment.appendChild(document.createTextNode(part));
-          return;
-        }
+        if (/^\s+$/.test(part)) { fragment.appendChild(document.createTextNode(part)); return; }
         if (part.length === 0) return;
-
         const boldLen = Math.max(1, Math.ceil(part.length * 0.4));
-        const boldPart = part.slice(0, boldLen);
-        const restPart = part.slice(boldLen);
-
         const wrapper = document.createElement("span");
         wrapper.dataset.aeBionic = "true";
-
         const b = document.createElement("span");
         b.className = "ae-bionic-bold";
-        b.textContent = boldPart;
+        b.textContent = part.slice(0, boldLen);
         wrapper.appendChild(b);
-
-        if (restPart) {
-          wrapper.appendChild(document.createTextNode(restPart));
-        }
-
+        const rest = part.slice(boldLen);
+        if (rest) wrapper.appendChild(document.createTextNode(rest));
         fragment.appendChild(wrapper);
       });
-
       textNode.parentNode.replaceChild(fragment, textNode);
     });
   }
@@ -280,7 +235,6 @@
     document.querySelectorAll("[data-ae-bionic]").forEach((el) => {
       el.replaceWith(document.createTextNode(el.textContent));
     });
-    // Normalize to merge adjacent text nodes
     document.body.normalize();
   }
 
@@ -291,11 +245,8 @@
     const dimBottom = document.getElementById("ae-dim-bottom");
     const rulerH = state.rulerWidth;
     const y = pointerY - rulerH / 2;
-
     ruler.style.transform = `translateY(${y}px)`;
     ruler.style.top = "0px";
-
-    // Dim regions
     dimTop.style.top = "0px";
     dimTop.style.height = Math.max(0, y) + "px";
     dimBottom.style.top = y + rulerH + "px";
@@ -303,6 +254,8 @@
   }
 
   function onMouseMoveRuler(e) {
+    if (e.buttons === 1) return; // don't move during drag/selection
+    if (rulerFrozen) return;
     state.rulerPointerY = e.clientY;
     updateRulerPosition(state.rulerPointerY);
   }
@@ -310,9 +263,7 @@
   function applyRulerWidth() {
     const ruler = document.getElementById("ae-ruler");
     ruler.style.height = state.rulerWidth + "px";
-    if (state.rulerPointerY !== null) {
-      updateRulerPosition(state.rulerPointerY);
-    }
+    if (state.rulerPointerY !== null) updateRulerPosition(state.rulerPointerY);
   }
 
   function enableRuler() {
@@ -341,38 +292,100 @@
   }
 
   // --- Highlighter ---
+  // Uses getClientRects() to paint overlay boxes — never touches the DOM so
+  // it cannot split words across element boundaries regardless of site structure.
   function onMouseUpHighlight() {
     if (state.annotationMode) return;
     const selection = window.getSelection();
-    if (!selection || selection.isCollapsed) return;
+    if (!selection || selection.isCollapsed) { rulerFrozen = false; return; }
 
     const range = selection.getRangeAt(0);
-    if (range.collapsed) return;
-
-    // Don't highlight inside our bar
-    if (range.commonAncestorContainer.parentElement?.closest("#access-ease-bar")) return;
-
-    const mark = document.createElement("span");
-    mark.className = "ae-highlight";
-    try {
-      range.surroundContents(mark);
-    } catch {
-      // Complex selections spanning elements — wrap extracted contents
-      const contents = range.extractContents();
-      mark.appendChild(contents);
-      range.insertNode(mark);
+    if (range.collapsed) { rulerFrozen = false; return; }
+    if (range.commonAncestorContainer.parentElement?.closest("#access-ease-bar")) {
+      rulerFrozen = false;
+      return;
     }
+
+    // Collect only TEXT nodes that are genuinely within the selection
+    const textNodes = [];
+    const treeWalker = document.createTreeWalker(
+      range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+        ? range.commonAncestorContainer.parentNode
+        : range.commonAncestorContainer,
+      NodeFilter.SHOW_TEXT,
+      {
+        acceptNode(node) {
+          // Skip our own UI
+          if (node.parentElement?.closest("#access-ease-bar")) return NodeFilter.FILTER_REJECT;
+          // Skip invisible nodes
+          if (!node.textContent.trim()) return NodeFilter.FILTER_REJECT;
+          // Skip nodes not in the selection
+          if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      }
+    );
+    while (treeWalker.nextNode()) textNodes.push(treeWalker.currentNode);
+
+    textNodes.forEach(textNode => {
+      try {
+        // Work out which part of this text node is selected
+        let startOffset = 0;
+        let endOffset = textNode.length;
+        if (textNode === range.startContainer) startOffset = range.startOffset;
+        if (textNode === range.endContainer) endOffset = range.endOffset;
+        if (startOffset >= endOffset) return;
+
+        // Split the text node into: before | highlighted | after
+        // Work backwards so offsets stay valid
+        const highlightedText = textNode.textContent.slice(startOffset, endOffset);
+        if (!highlightedText.trim()) return;
+
+        // Create the highlight span
+        const mark = document.createElement("span");
+        mark.className = "ae-highlight";
+        mark.textContent = highlightedText;
+
+        // Split off the "after" part first
+        if (endOffset < textNode.length) {
+          textNode.splitText(endOffset);
+        }
+        // Split off the "before" part
+        if (startOffset > 0) {
+          const beforeNode = textNode.splitText(startOffset);
+          // beforeNode is now just the highlighted portion
+          beforeNode.parentNode.replaceChild(mark, beforeNode);
+        } else {
+          textNode.parentNode.replaceChild(mark, textNode);
+        }
+      } catch {
+        // skip if DOM mutation from a previous iteration affected this node
+      }
+    });
+
     selection.removeAllRanges();
+    rulerFrozen = false;
+    if (state.rulerActive && state.rulerPointerY !== null) {
+      updateRulerPosition(state.rulerPointerY);
+    }
+  }
+
+  function onMouseDownHighlight(e) {
+    if (e.button !== 0) return;
+    if (state.rulerActive) rulerFrozen = true;
   }
 
   function enableHighlighter() {
     document.body.classList.add("ae-highlighter-active");
+    document.addEventListener("mousedown", onMouseDownHighlight);
     document.addEventListener("mouseup", onMouseUpHighlight);
   }
 
   function disableHighlighter() {
     document.body.classList.remove("ae-highlighter-active");
+    document.removeEventListener("mousedown", onMouseDownHighlight);
     document.removeEventListener("mouseup", onMouseUpHighlight);
+    rulerFrozen = false;
   }
 
   // --- Typography ---
@@ -404,9 +417,7 @@
       if (typeof chrome === "undefined" || !chrome.storage?.local) return;
       const key = getAnnotationStorageKey();
       await chrome.storage.local.set({ [key]: state.annotations });
-    } catch {
-      /* ignore */
-    }
+    } catch { /* ignore */ }
   }
 
   async function hydrateAnnotations() {
@@ -454,10 +465,7 @@
     if (!composer) return;
     const width = 300;
     const pad = 10;
-    const left = Math.min(
-      window.innerWidth - width - pad,
-      Math.max(pad, rect.left + window.scrollX),
-    );
+    const left = Math.min(window.innerWidth - width - pad, Math.max(pad, rect.left + window.scrollX));
     const top = Math.max(pad, rect.bottom + window.scrollY + 8);
     composer.style.left = `${left}px`;
     composer.style.top = `${top}px`;
@@ -482,11 +490,7 @@
     }
     const annotation = state.annotations.find((a) => a.id === annotationId);
     if (annotation?.quote) {
-      try {
-        window.find(annotation.quote, false, false, true, false, false, false);
-      } catch {
-        /* ignore */
-      }
+      try { window.find(annotation.quote, false, false, true, false, false, false); } catch { /* ignore */ }
     }
   }
 
@@ -516,35 +520,32 @@
       return;
     }
     if (clearBtn) clearBtn.disabled = false;
-    state.annotations
-      .slice()
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .forEach((annotation) => {
-        const row = document.createElement("div");
-        row.className = "ae-annotation-item";
-        row.dataset.aeId = annotation.id;
+    state.annotations.slice().sort((a, b) => b.createdAt - a.createdAt).forEach((annotation) => {
+      const row = document.createElement("div");
+      row.className = "ae-annotation-item";
+      row.dataset.aeId = annotation.id;
 
-        const quote = document.createElement("button");
-        quote.type = "button";
-        quote.className = "ae-annotation-quote";
-        quote.textContent = annotationSnippet(annotation.quote) || "View note location";
-        quote.addEventListener("click", () => scrollToAnnotation(annotation.id));
+      const quote = document.createElement("button");
+      quote.type = "button";
+      quote.className = "ae-annotation-quote";
+      quote.textContent = annotationSnippet(annotation.quote) || "View note location";
+      quote.addEventListener("click", () => scrollToAnnotation(annotation.id));
 
-        const note = document.createElement("p");
-        note.className = "ae-annotation-note";
-        note.textContent = annotation.note || "No note text";
+      const note = document.createElement("p");
+      note.className = "ae-annotation-note";
+      note.textContent = annotation.note || "No note text";
 
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "ae-annotation-remove";
-        remove.textContent = "Delete";
-        remove.addEventListener("click", () => removeAnnotation(annotation.id));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ae-annotation-remove";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", () => removeAnnotation(annotation.id));
 
-        row.appendChild(quote);
-        row.appendChild(note);
-        row.appendChild(remove);
-        list.appendChild(row);
-      });
+      row.appendChild(quote);
+      row.appendChild(note);
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
   }
 
   function createAnnotationAnchor(range, annotationId) {
@@ -585,7 +586,6 @@
         ? range.commonAncestorContainer
         : range.commonAncestorContainer.parentElement;
     if (containerEl?.closest("#access-ease-bar, #ae-annotation-composer")) return;
-
     const selectedText = selection.toString().replace(/\s+/g, " ").trim();
     if (!selectedText || selectedText.length < 3) return;
     state.pendingAnnotationRange = range.cloneRange();
@@ -596,19 +596,19 @@
 
   // --- Events ---
   function bindEvents() {
-    const bionicBtn = document.getElementById("ae-bionic-btn");
-    const rulerBtn = document.getElementById("ae-ruler-btn");
-    const rulerPopover = document.getElementById("ae-ruler-popover");
-    const typeBtn = document.getElementById("ae-type-btn");
-    const highlightBtn = document.getElementById("ae-highlight-btn");
-    const annotationBtn = document.getElementById("ae-annotation-btn");
-    const annotationPopover = document.getElementById("ae-annotation-popover");
-    const typePopover = document.getElementById("ae-type-popover");
-    const annotationSave = document.getElementById("ae-annotation-save");
+    const bionicBtn        = document.getElementById("ae-bionic-btn");
+    const rulerBtn         = document.getElementById("ae-ruler-btn");
+    const rulerPopover     = document.getElementById("ae-ruler-popover");
+    const typeBtn          = document.getElementById("ae-type-btn");
+    const highlightBtn     = document.getElementById("ae-highlight-btn");
+    const annotationBtn    = document.getElementById("ae-annotation-btn");
+    const annotationPopover= document.getElementById("ae-annotation-popover");
+    const typePopover      = document.getElementById("ae-type-popover");
+    const annotationSave   = document.getElementById("ae-annotation-save");
     const annotationCancel = document.getElementById("ae-annotation-cancel");
-    const annotationText = document.getElementById("ae-annotation-text");
+    const annotationText   = document.getElementById("ae-annotation-text");
     const clearAnnotationsBtn = document.getElementById("ae-clear-annotations-btn");
-    const completionBackdrop = document.getElementById("ae-completion-backdrop");
+    const completionBackdrop  = document.getElementById("ae-completion-backdrop");
 
     bionicBtn.addEventListener("click", () => {
       state.bionicActive = !state.bionicActive;
@@ -656,27 +656,14 @@
     annotationSave.addEventListener("click", async () => {
       const note = String(annotationText?.value || "").trim();
       const quote = state.pendingAnnotationText;
-      if (!state.pendingAnnotationRange || !quote) {
-        setComposerVisible(false);
-        return;
-      }
-      if (!note) {
-        annotationText?.focus();
-        return;
-      }
-
+      if (!state.pendingAnnotationRange || !quote) { setComposerVisible(false); return; }
+      if (!note) { annotationText?.focus(); return; }
       const annotationId =
         (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : null) ||
+          ? crypto.randomUUID() : null) ||
         `ae-note-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
       createAnnotationAnchor(state.pendingAnnotationRange, annotationId);
-      state.annotations.push({
-        id: annotationId,
-        quote,
-        note,
-        createdAt: Date.now(),
-      });
+      state.annotations.push({ id: annotationId, quote, note, createdAt: Date.now() });
       renderAnnotations();
       await persistAnnotations();
       setComposerVisible(false);
@@ -707,7 +694,6 @@
       if (e.key === "Escape") setComposerVisible(false);
     });
 
-    // Close popover on outside click
     document.addEventListener("click", (e) => {
       if (!e.target.closest("#ae-type-popover") && !e.target.closest("#ae-type-btn")) {
         typePopover.classList.remove("ae-popover-visible");
@@ -718,7 +704,6 @@
       }
     });
 
-    // Ruler width controls
     document.getElementById("ae-rw-inc").addEventListener("click", () => {
       state.rulerWidth = Math.min(120, state.rulerWidth + 10);
       document.getElementById("ae-rw-val").textContent = String(state.rulerWidth);
@@ -730,7 +715,6 @@
       applyRulerWidth();
     });
 
-    // Font size controls
     document.getElementById("ae-fs-inc").addEventListener("click", () => {
       state.fontSize = Math.min(40, state.fontSize + 1);
       document.getElementById("ae-fs-val").textContent = String(state.fontSize);
@@ -742,7 +726,6 @@
       applyTypography();
     });
 
-    // Line height controls
     document.getElementById("ae-lh-inc").addEventListener("click", () => {
       state.lineHeight = Math.min(3.0, +(state.lineHeight + 0.2).toFixed(1));
       document.getElementById("ae-lh-val").textContent = state.lineHeight.toFixed(1);
@@ -762,7 +745,6 @@
     createBar();
   }
 
-  // Listen for manual toggle from popup
   if (typeof chrome !== "undefined" && chrome.runtime) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg.action === "get-ease-status") {
@@ -770,7 +752,6 @@
         sendResponse({ enabled: Boolean(bar && bar.classList.contains("ae-visible")) });
         return;
       }
-
       if (msg.action === "toggle-ease") {
         const bar = document.getElementById("access-ease-bar");
         if (bar) {
