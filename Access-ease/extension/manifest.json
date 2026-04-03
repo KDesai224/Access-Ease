@@ -39,6 +39,10 @@
         "http://*/*",
         "https://*/*"
       ],
+      "exclude_matches": [
+        "*://*.youtube.com/*",
+        "*://youtube.com/*"
+      ],
       "js": [
         "content/declutter.js"
       ],
@@ -97,6 +101,7 @@
         "*://m.youtube.com/*"
       ],
       "js": [
+        "content/youtube-quiz.js",
         "content/youtube-focus.js"
       ],
       "run_at": "document_idle"
