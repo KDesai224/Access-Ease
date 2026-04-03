@@ -32,14 +32,7 @@ window.AE_GAMES['dinosaur']=function(onDone){
   window.addEventListener('keydown',onKD,true);window.addEventListener('keyup',onKU,true);
   canvas.addEventListener('click',()=>{if(screen==='dead')restart();else doJump();});
   function doJump(){if(!gs.jumping&&gs.dy===0){gs.jumping=true;gs.jv=11;}}
-  function restart(){
-    const remainingTime = gs.tLeft;
-    gs=mkGS();
-    gs.tLeft = remainingTime; // preserve the timer across restarts
-    screen='play';
-    dead=false;
-    loop();
-  }
+  function restart(){gs=mkGS();screen='play';dead=false;loop();}
   function loop(){if(screen!=='play')return;raf=requestAnimationFrame(tick);}
   function tick(){
     if(screen!=='play')return;
