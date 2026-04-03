@@ -322,7 +322,7 @@ function buildPrompt(request, transcriptText) {
 }
  
 class AnthropicProvider {
-  constructor(apiKey) { this.apiKey = apiKey; this.model = 'claude-sonnet-4-20250514'; }
+  constructor(apiKey) { this.apiKey = apiKey; this.model = 'claude-sonnet-4-5'; }
   async summarize(request, transcriptText) {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',

@@ -10,7 +10,6 @@
   const FR_SEGMENT_SEC = 20;
   const FR_REWIND_DELTA = 1;
   const FR_TRIGGER_REWINDS = 4;
-  const FR_LONG_PAUSE_MS = 12000;
   const YT_PLAYING = 1;
 
   const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`;
@@ -497,7 +496,7 @@
           "anthropic-dangerous-direct-browser-access": "true",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
+          model: "claude-sonnet-4-5",
           max_tokens: 220,
           messages: [{ role: "user", content: prompt }],
         }),
@@ -608,10 +607,10 @@
     showFrustrationModal(bucketStart, recs, summaryText);
   }
 
-  function tryTriggerFrustration(bucket, key, { longPause = false } = {}) {
+  function tryTriggerFrustration(bucket, key) {
     if (frustrationFiredBuckets.has(key)) return;
     const rw = rewindBucketCounts.get(key) || 0;
-    if (rw >= FR_TRIGGER_REWINDS || longPause) {
+    if (rw >= FR_TRIGGER_REWINDS) {
       frustrationFiredBuckets.add(key);
       void onFrustrationTrigger(bucket);
     }
@@ -639,8 +638,6 @@
     resetFrustrationState();
     if (!youtubeFocusEnabled || !isWatchPage()) return;
     let wasPaused = true;
-    let pauseStartedAtMs = 0;
-    let pauseBucket = null;
     let firstTick = true;
     frustrationPollTimer = window.setInterval(() => {
       const v = findMainVideo();
@@ -668,32 +665,10 @@
       if (firstTick) {
         firstTick = false;
         wasPaused = paused;
-        if (paused && !ended) {
-          pauseStartedAtMs = Date.now();
-          pauseBucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
-        }
         lastKnownTime = t;
         return;
       }
 
-      if (!wasPaused && paused && !ended) {
-        pauseStartedAtMs = Date.now();
-        pauseBucket = Math.floor(t / FR_SEGMENT_SEC) * FR_SEGMENT_SEC;
-      }
-
-      if (wasPaused && !paused) {
-        pauseStartedAtMs = 0;
-        pauseBucket = null;
-      }
-
-      if (paused && !ended && pauseStartedAtMs > 0 && pauseBucket !== null) {
-        if (Date.now() - pauseStartedAtMs >= FR_LONG_PAUSE_MS) {
-          const key = String(pauseBucket);
-          tryTriggerFrustration(pauseBucket, key, { longPause: true });
-          pauseStartedAtMs = 0;
-          pauseBucket = null;
-        }
-      }
       wasPaused = paused;
 
       if (t < lastKnownTime - FR_REWIND_DELTA) {
@@ -844,12 +819,15 @@
       modal.className = "ae-yt-modal-overlay";
       modal.innerHTML = `
         <div class="ae-yt-dialog ae-yt-dialog--prominent" role="dialog" aria-modal="true" aria-labelledby="ae-idle-title">
-          <h3 id="ae-idle-title">Still there?</h3>
-          <p>Video paused — no activity for 15 seconds.</p>
+          <h3 id="ae-idle-title">Are you still watching?</h3>
           <div class="ae-yt-actions">
-            <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="resume">▶ Resume</button>
+            <button type="button" class="ae-yt-btn ae-yt-btn-secondary" data-ae="break">Take a break</button>
+            <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="resume">Continue watching</button>
           </div>
         </div>`;
+      modal.querySelector('[data-ae="break"]').addEventListener("click", () => {
+        modal.hidden = true;
+      });
       modal.querySelector('[data-ae="resume"]').addEventListener("click", () => {
         modal.hidden = true;
         try { findPlayer()?.playVideo?.(); } catch {}

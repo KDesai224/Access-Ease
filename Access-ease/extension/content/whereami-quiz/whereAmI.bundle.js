@@ -52,7 +52,7 @@ async function generateQuiz(apiKey,title,segs){
   const prompt=`Video: "${title}"\n\nTranscript:\n${transcript.slice(0,4000)}\n\nGenerate a quiz question. answerTimestamp must be the exact second the answer is spoken in the transcript.`;
   let text='';
   if(apiKey.startsWith('sk-ant-')){
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:350,system:QSYS,messages:[{role:'user',content:prompt}]})});
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-4-5',max_tokens:350,system:QSYS,messages:[{role:'user',content:prompt}]})});
     if(!r.ok) throw new Error(`API ${r.status}`);
     text=(await r.json()).content?.[0]?.text?.trim()||'';
   } else if(apiKey.startsWith('sk-or-')){
