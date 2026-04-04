@@ -293,17 +293,14 @@
   }
 
   function applyBlurState() {
-    const active =
-      youtubeFocusEnabled && isWatchPage() && isBlurred;
+    const active = youtubeFocusEnabled && isWatchPage() && isBlurred;
     document.documentElement.classList.toggle(BLUR_ROOT_CLASS, active);
     const btn = document.getElementById(TOGGLE_ID);
     if (btn) {
       btn.classList.toggle("ae-yt-eye-visible", youtubeFocusEnabled && isWatchPage());
       btn.classList.toggle("ae-yt-eye-unblurred", !isBlurred);
       btn.innerHTML = isBlurred ? EYE_OPEN_SVG : EYE_OFF_SVG;
-      btn.title = isBlurred
-        ? "Show sidebar (recommendations)"
-        : "Blur sidebar for focus";
+      btn.title = isBlurred ? "Show sidebar (recommendations)" : "Blur sidebar for focus";
       btn.setAttribute("aria-label", btn.title);
       schedulePositionEye();
     }
@@ -454,8 +451,11 @@
   }
 
   function collectShortRecommendations(limit) {
+    const wasBlurred = document.documentElement.classList.contains(BLUR_ROOT_CLASS);
+    if (wasBlurred) document.documentElement.classList.remove(BLUR_ROOT_CLASS);
+  
     const nodes = document.querySelectorAll(
-      "ytd-compact-video-renderer, ytd-video-renderer",
+      "#secondary ytd-compact-video-renderer, #secondary ytd-video-renderer, #related ytd-compact-video-renderer, ytd-compact-video-renderer, ytd-video-renderer"
     );
     const out = [];
     const seen = new Set();
@@ -463,16 +463,9 @@
       const a = node.querySelector('a[href*="/watch?v="]');
       if (!a || !a.href) continue;
       let vid = "";
-      try {
-        vid = new URL(a.href).searchParams.get("v") || "";
-      } catch {
-        continue;
-      }
+      try { vid = new URL(a.href).searchParams.get("v") || ""; } catch { continue; }
       if (!vid || seen.has(vid)) continue;
-      const titleEl =
-        node.querySelector("#video-title") ||
-        node.querySelector("a#video-title") ||
-        node.querySelector("span#video-title");
+      const titleEl = node.querySelector("#video-title") || node.querySelector("a#video-title") || node.querySelector("span#video-title");
       const title = (titleEl?.textContent || "Suggested video").trim();
       const durEl = node.querySelector("ytd-thumbnail-overlay-time-status-renderer, .ytd-thumbnail-overlay-time-status-renderer");
       const durText = durEl?.textContent || "";
@@ -481,12 +474,16 @@
       out.push({ href: a.href, title, seconds });
     }
     out.sort((x, y) => x.seconds - y.seconds);
+  
+    if (wasBlurred) document.documentElement.classList.add(BLUR_ROOT_CLASS);
+  
     return out.slice(0, limit);
   }
-
   async function fetchFrustrationTranscript(videoId) {
     function parseXml(xml) {
-      const segs = []; const rx = /<text start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g; let m;
+      const segs = [];
+      const rx = /<text start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g;
+      let m;
       while ((m = rx.exec(xml)) !== null) {
         const t = m[2].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]+>/g,'').trim();
         if (t) segs.push({ s: parseFloat(m[1]), text: t });
@@ -503,7 +500,6 @@
                      || tracks.find(t => t.languageCode === 'en')
                      || tracks[0];
           if (track?.baseUrl) {
-            // Try json3 first
             const jRes = await fetch(track.baseUrl + '&fmt=json3', { credentials: 'include' });
             if (jRes.ok) {
               const data = await jRes.json().catch(() => null);
@@ -514,7 +510,6 @@
                 if (segs.length) return segs;
               }
             }
-            // Fallback XML
             const xRes = await fetch(track.baseUrl, { credentials: 'include' });
             if (xRes.ok) { const xml = await xRes.text(); const s = parseXml(xml); if (s) return s; }
           }
@@ -527,7 +522,9 @@
       const html = await (await fetch(url, {
         credentials: 'include', headers: { 'Accept-Language': 'en-US,en;q=0.9' }
       })).text();
-      const urls = []; const re = /"baseUrl":"(https:[^"]*timedtext[^"]*)"/g; let m;
+      const urls = [];
+      const re = /"baseUrl":"(https:[^"]*timedtext[^"]*)"/g;
+      let m;
       while ((m = re.exec(html)) !== null) urls.push(m[1].replace(/\\u0026/g,'&').replace(/\\/g,''));
       if (urls.length) {
         const enUrl = urls.find(u => u.includes('lang=en')) || urls[0];
@@ -549,11 +546,10 @@
   }
 
   async function fetchSegmentSummary(apiKey, videoTitle, startS, endS, transcriptSegs) {
-    // Extract the relevant transcript window
     let transcriptSnippet = '';
     if (transcriptSegs && transcriptSegs.length) {
-      const window = transcriptSegs.filter(s => s.s >= startS && s.s <= endS);
-      const relevant = window.length >= 2 ? window : transcriptSegs.filter(s => s.s <= endS).slice(-8);
+      const win = transcriptSegs.filter(s => s.s >= startS && s.s <= endS);
+      const relevant = win.length >= 2 ? win : transcriptSegs.filter(s => s.s <= endS).slice(-8);
       transcriptSnippet = relevant.map(s => s.text).join(' ').slice(0, 1200);
     }
     const prompt = transcriptSnippet
@@ -609,10 +605,7 @@
     const recHtml =
       recs.length > 0
         ? `<ul class="ae-yt-rec-list">${recs
-            .map(
-              (r) =>
-                `<li><a href="${r.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${(r.title || "Video").replace(/</g, "&lt;")}</a></li>`,
-            )
+            .map((r) => `<li><a href="${r.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${(r.title || "Video").replace(/</g, "&lt;")}</a></li>`)
             .join("")}</ul>`
         : "<p>No shorter suggestions found in the sidebar — a quick walk might help reset focus.</p>";
     const sumHtml = summaryText
@@ -624,7 +617,7 @@
           <h3 id="ae-fr-title">That loop felt rough</h3>
           <button type="button" class="ae-yt-close-btn" data-ae="dismiss" aria-label="Dismiss">✕</button>
         </div>
-        <p>Rewinding or pausing the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused — try a shorter take on the idea, or read the gist below.</p>
+        <p>Rewinding the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused — try a shorter take on the idea, or read the gist below.</p>
         <p style="font-weight:600;margin-bottom:6px">Shorter videos on similar ideas</p>
         ${recHtml}
         <p style="font-weight:600;margin:14px 0 6px">Quick summary</p>
@@ -635,50 +628,37 @@
       </div>
     `;
     modal.hidden = false;
-    modal.querySelector('[data-ae="ok"]').addEventListener("click", () => {
-      modal.hidden = true;
-    });
-    modal.querySelector('[data-ae="dismiss"]').addEventListener("click", () => {
-      modal.hidden = true;
-    });
-    // Also close on overlay backdrop click
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.hidden = true;
-    });
+    modal.querySelector('[data-ae="ok"]').addEventListener("click", () => { modal.hidden = true; });
+    modal.querySelector('[data-ae="dismiss"]').addEventListener("click", () => { modal.hidden = true; });
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.hidden = true; });
   }
 
   async function onFrustrationTrigger(bucketStart) {
     const p = findPlayer();
     p?.pauseVideo?.();
     const { videoId } = getPlayerState();
-    const title =
-      (p?.getVideoData?.() && p.getVideoData().title) || document.title.replace(" - YouTube", "");
+    const title = (p?.getVideoData?.() && p.getVideoData().title) || document.title.replace(" - YouTube", "");
+  
+    // Wait for YouTube to render sidebar videos into the DOM
+    await new Promise(r => setTimeout(r, 800));
+  
     const recs = collectShortRecommendations(5).filter((r) => {
       try {
         const u = new URL(r.href);
         return u.searchParams.get("v") !== videoId;
-      } catch {
-        return true;
-      }
+      } catch { return true; }
     }).slice(0, 3);
 
     let summaryText = "";
     try {
       const { claudeApiKey } = await chrome.storage.local.get(["claudeApiKey"]);
       if (claudeApiKey && String(claudeApiKey).length > 10) {
-        // Fetch real transcript first so the summary is grounded in actual content
         const transcriptSegs = await fetchFrustrationTranscript(videoId);
         summaryText = await fetchSegmentSummary(
-          String(claudeApiKey),
-          title,
-          bucketStart,
-          bucketStart + FR_SEGMENT_SEC,
-          transcriptSegs,
+          String(claudeApiKey), title, bucketStart, bucketStart + FR_SEGMENT_SEC, transcriptSegs,
         );
       }
-    } catch {
-      /* optional */
-    }
+    } catch { /* optional */ }
     if (!summaryText?.trim()) summaryText = FRUSTRATION_FALLBACK_SUMMARY;
     showFrustrationModal(bucketStart, recs, summaryText);
   }
@@ -733,9 +713,7 @@
           const st = p.getPlayerState();
           paused = st !== YT_PLAYING;
           ended = st === 0;
-        } catch {
-          paused = true;
-        }
+        } catch { paused = true; }
       }
 
       if (firstTick) {
@@ -779,33 +757,24 @@
   }
 
   function reconnectObserver() {
-    if (observer) {
-      observer.disconnect();
-      observer = null;
-    }
+    if (observer) { observer.disconnect(); observer = null; }
     const secondary = document.querySelector("#secondary");
     const related = document.querySelector("#related");
     if (!secondary && !related) return;
-
     const callback = (mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (!(node instanceof Element)) continue;
           if (!node.closest("#secondary, #related")) continue;
           clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            applyBlurState();
-            schedulePositionEye();
-          }, 300);
+          debounceTimer = setTimeout(() => { applyBlurState(); schedulePositionEye(); }, 300);
           return;
         }
       }
     };
-
     observer = new MutationObserver(callback);
     if (secondary) observer.observe(secondary, { childList: true, subtree: true });
-    if (related && related !== secondary)
-      observer.observe(related, { childList: true, subtree: true });
+    if (related && related !== secondary) observer.observe(related, { childList: true, subtree: true });
   }
 
   async function setupForPage() {
@@ -825,7 +794,6 @@
       stopIdleWatcher();
       return;
     }
-
     injectStyles();
     isBlurred = true;
     ensureToggle();
@@ -857,10 +825,10 @@
   //  IDLE PAUSE — pause after 15s of no interaction
   // ─────────────────────────────────────────────────────────────
   const IDLE_TIMEOUT_MS = 15000;
-  const IDLE_MODAL_ID   = "ae-yt-idle-modal";
-  let   idleTimer       = null;
-  let   idleListenersOn = false;
-  const IDLE_EVENTS     = ["mousemove", "keydown", "mousedown", "touchstart", "scroll"];
+  const IDLE_MODAL_ID = "ae-yt-idle-modal";
+  let idleTimer = null;
+  let idleListenersOn = false;
+  const IDLE_EVENTS = ["mousemove", "keydown", "mousedown", "touchstart", "scroll"];
 
   function findMainVideoForIdle() {
     return (
@@ -900,9 +868,7 @@
             <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="resume">Continue watching</button>
           </div>
         </div>`;
-      modal.querySelector('[data-ae="break"]').addEventListener("click", () => {
-        modal.hidden = true;
-      });
+      modal.querySelector('[data-ae="break"]').addEventListener("click", () => { modal.hidden = true; });
       modal.querySelector('[data-ae="resume"]').addEventListener("click", () => {
         modal.hidden = true;
         try { findPlayer()?.playVideo?.(); } catch {}
@@ -918,9 +884,7 @@
     clearTimeout(idleTimer);
     idleTimer = null;
     if (idleListenersOn) {
-      IDLE_EVENTS.forEach((ev) =>
-        document.removeEventListener(ev, resetIdleTimer, { passive: true }),
-      );
+      IDLE_EVENTS.forEach((ev) => document.removeEventListener(ev, resetIdleTimer, { passive: true }));
       idleListenersOn = false;
     }
     const modal = document.getElementById(IDLE_MODAL_ID);
@@ -930,13 +894,10 @@
   function startIdleWatcher() {
     if (!idleListenersOn) {
       idleListenersOn = true;
-      IDLE_EVENTS.forEach((ev) =>
-        document.addEventListener(ev, resetIdleTimer, { passive: true }),
-      );
+      IDLE_EVENTS.forEach((ev) => document.addEventListener(ev, resetIdleTimer, { passive: true }));
     }
     resetIdleTimer();
   }
 
-  
   void setupForPage();
 })();
