@@ -10,17 +10,6 @@ class BaseVideoAdapter {
   isAvailable()  { return false; }
 }
  
-class HTML5VideoAdapter extends BaseVideoAdapter {
-  constructor(videoEl) { super(); this.video = videoEl; }
-  isAvailable() { return !!this.video && this.video.readyState >= 1; }
-  getVideoInfo() {
-    return { currentTime: this.video.currentTime, duration: this.video.duration || 0, title: document.title || 'Video', type: 'html5', paused: this.video.paused };
-  }
-  seek(seconds)  { this.video.currentTime = Math.max(0, Math.min(seconds, this.video.duration)); }
-  pause()        { this.video.pause(); }
-  play()         { this.video.play(); }
-}
- 
 class YouTubeAdapter extends BaseVideoAdapter {
   constructor() { super(); this._player = this._findPlayer(); }
   _findPlayer() {
@@ -35,234 +24,152 @@ class YouTubeAdapter extends BaseVideoAdapter {
     const videoData = this._player.getVideoData?.() || {};
     return { currentTime: this._player.getCurrentTime(), duration: this._player.getDuration(), title: videoData.title || document.title, videoId: videoData.video_id || this._getVideoIdFromUrl(), type: 'youtube', paused: this._player.getPlayerState?.() !== 1 };
   }
-  _getVideoIdFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('v') || '';
-  }
+  _getVideoIdFromUrl() { return new URLSearchParams(window.location.search).get('v') || ''; }
   seek(seconds)  { this._player.seekTo(Math.max(0, seconds), true); }
   pause()        { this._player.pauseVideo?.(); }
   play()         { this._player.playVideo?.(); }
 }
  
-class VideoAdapterFactory {
-  static create() {
-    if (!window.location.hostname.includes('youtube.com')) return null;
-    const yt = new YouTubeAdapter();
-    if (yt.isAvailable()) return yt;
-    return null;
-  }
-}
- 
 class YouTubeTranscriptFetcher {
-  static async fetchTranscript(videoId) {
-    if (!videoId) return null;
- 
-    // Strategy 1: Read from ytInitialPlayerResponse (fastest, no UI interaction)
-    try {
-      const tracks = window.ytInitialPlayerResponse
-        && window.ytInitialPlayerResponse.captions
-        && window.ytInitialPlayerResponse.captions.playerCaptionsTracklistRenderer
-        && window.ytInitialPlayerResponse.captions.playerCaptionsTracklistRenderer.captionTracks;
- 
-      if (tracks && tracks.length > 0) {
-        var track = null;
-        for (var ti = 0; ti < tracks.length; ti++) {
-          if (tracks[ti].languageCode === 'en' && tracks[ti].kind !== 'asr') { track = tracks[ti]; break; }
-        }
-        if (!track) {
-          for (var tj = 0; tj < tracks.length; tj++) {
-            if (tracks[tj].languageCode === 'en') { track = tracks[tj]; break; }
-          }
-        }
-        if (!track) track = tracks[0];
- 
-        if (track && track.baseUrl) {
-          console.log('[WhereAmI] Fetching transcript from page data URL...');
-          var captionRes = await fetch(track.baseUrl, { credentials: 'include' });
-          if (captionRes.ok) {
-            var captionXml = await captionRes.text();
-            if (captionXml && captionXml.includes('<text')) {
-              var segments = YouTubeTranscriptFetcher._parseXml(captionXml);
-              if (segments && segments.length > 0) {
-                console.log('[WhereAmI] Transcript loaded from page data:', segments.length, 'segments');
-                return segments;
-              }
-            }
-          }
-        }
+  // Priority 1: Read segments already rendered in the DOM (works when panel is open)
+  static _readFromDOM() {
+    const segs = [];
+    // Try engagement panel first, then full DOM
+    const containers = [
+      document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]'),
+      document
+    ];
+    for (const container of containers) {
+      if (!container) continue;
+      const nodes = container.querySelectorAll('ytd-transcript-segment-renderer');
+      if (!nodes.length) continue;
+      nodes.forEach(node => {
+        const timeEl = node.querySelector('.segment-timestamp, [class*="timestamp"]');
+        const textEl = node.querySelector('.segment-text, yt-formatted-string, [class*="text"]');
+        if (!timeEl || !textEl) return;
+        const timeStr = timeEl.textContent.trim();
+        const text = textEl.textContent.trim();
+        if (!text || !timeStr) return;
+        const parts = timeStr.split(':').map(Number);
+        const seconds = parts.length === 3 ? parts[0]*3600+parts[1]*60+parts[2] : (parts[0]||0)*60+(parts[1]||0);
+        segs.push({ start: seconds, duration: 2, text });
+      });
+      if (segs.length) {
+        console.log('[WhereAmI] Transcript from DOM:', segs.length, 'segs');
+        return segs;
       }
-    } catch (e) {
-      console.warn('[WhereAmI] Page data strategy failed:', e.message);
     }
- 
-    // Strategy 2: Read already-rendered transcript segments from the DOM
-    // (works if the user has already opened the transcript panel)
-    try {
-      const domSegments = YouTubeTranscriptFetcher._readFromDOM();
-      if (domSegments && domSegments.length > 0) {
-        console.log('[WhereAmI] Transcript read from DOM:', domSegments.length, 'segments');
-        return domSegments;
-      }
-    } catch (e) {
-      console.warn('[WhereAmI] DOM read failed:', e.message);
-    }
- 
-    // Strategy 3: Force transcript panel visible via attribute, then poll for DOM segments
-    try {
-      const engPanel = document.querySelector(
-        'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]'
-      );
-      const clicked = !!engPanel;
-      if (engPanel) {
-        engPanel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
-        console.log('[WhereAmI] Forced transcript panel visible, polling for segments...');
-        // Poll every 300ms for up to 5 seconds
-        var domSegments = null;
-        for (var attempt = 0; attempt < 17; attempt++) {
-          await new Promise(r => setTimeout(r, 300));
-          domSegments = YouTubeTranscriptFetcher._readFromDOM();
-          if (domSegments && domSegments.length > 0) {
-            console.log('[WhereAmI] Transcript loaded via panel click (' + (attempt * 300) + 'ms):', domSegments.length, 'segments');
-            YouTubeTranscriptFetcher._closeTranscriptPanel();
-            return domSegments;
-          }
-        }
-        console.warn('[WhereAmI] Panel opened but no segments found after 5s');
-      }
-    } catch (e) {
-      console.warn('[WhereAmI] Panel click strategy failed:', e.message);
-    }
- 
-    console.warn('[WhereAmI] All transcript strategies failed — using title fallback');
     return null;
   }
- 
-  // Read transcript segments already rendered in the DOM
-  static _readFromDOM() {
-    var result = [];
-    var segments = null;
- 
-    // Primary: look inside the engagement panel (works whether visible or hidden)
-    var engPanel = document.querySelector(
-      'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]'
-    );
-    if (engPanel) {
-      segments = engPanel.querySelectorAll('ytd-transcript-segment-renderer');
-      console.log('[WhereAmI] Segments in engagement panel:', segments.length);
-    }
- 
-    // Fallback: direct DOM search
-    if (!segments || segments.length === 0) {
-      segments = document.querySelectorAll('ytd-transcript-segment-renderer');
-      console.log('[WhereAmI] Segments direct DOM:', segments.length);
-    }
- 
-    if (!segments || segments.length === 0) {
-      console.warn('[WhereAmI] No transcript segments found');
-      return null;
-    }
- 
-    segments.forEach(function(seg) {
-      var timeEl = seg.querySelector('.segment-timestamp') ||
-                   seg.querySelector('[class*="timestamp"]');
-      var textEl = seg.querySelector('.segment-text') ||
-                   seg.querySelector('yt-formatted-string') ||
-                   seg.querySelector('[class*="text"]');
- 
-      if (!timeEl || !textEl) return;
- 
-      var timeStr = timeEl.textContent.trim();
-      var text = textEl.textContent.trim();
-      if (!text || !timeStr) return;
- 
-      var parts = timeStr.split(':').map(Number);
-      var seconds = 0;
-      if (parts.length === 2) seconds = parts[0] * 60 + parts[1];
-      if (parts.length === 3) seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
- 
-      result.push({ start: seconds, duration: 2, text: text });
-    });
- 
-    return result.length > 0 ? result : null;
-  }
- 
-  // Click the "Show transcript" button to open the panel
-  static async _openTranscriptPanel() {
-    // First check if transcript is already visible
-    if (document.querySelector('ytd-transcript-segment-renderer')) {
-      console.log('[WhereAmI] Transcript panel already open');
-      return true;
-    }
- 
-    // Step 1: Open the "..." more/kebab menu under the video if needed
-    // YouTube hides transcript behind this menu
-    var moreBtn = document.querySelector('button[aria-label="More actions"], tp-yt-paper-button#expand, yt-button-shape button[aria-label="More actions"]');
-    if (moreBtn && moreBtn.offsetParent !== null) {
-      console.log('[WhereAmI] Clicking more actions button...');
-      moreBtn.click();
-      await new Promise(r => setTimeout(r, 800));
-    }
- 
-    // Step 2: Look for transcript in the popup menu items
-    var menuItems = document.querySelectorAll('ytd-menu-service-item-renderer yt-formatted-string, tp-yt-paper-item, ytd-menu-service-item-renderer');
-    for (var j = 0; j < menuItems.length; j++) {
-      var item = menuItems[j];
-      var text = (item.textContent || '').toLowerCase().trim();
-      if (text === 'show transcript' || text.includes('transcript')) {
-        console.log('[WhereAmI] Clicking transcript menu item:', text);
-        item.click();
-        return true;
-      }
-    }
- 
-    // Step 3: Also scan all visible buttons for transcript label
-    var allButtons = document.querySelectorAll('button, tp-yt-paper-button, yt-button-shape button');
-    for (var i = 0; i < allButtons.length; i++) {
-      var btn = allButtons[i];
-      var label = (btn.getAttribute('aria-label') || btn.textContent || '').toLowerCase();
-      if (label.includes('transcript')) {
-        console.log('[WhereAmI] Clicking transcript button:', label.trim().slice(0, 40));
-        btn.click();
-        return true;
-      }
-    }
- 
-    console.warn('[WhereAmI] Could not find transcript button. Menu items found:', menuItems.length);
-    return false;
-  }
- 
-  // Close the transcript panel (to restore user's view)
-  static _closeTranscriptPanel() {
-    // Restore hidden state on the engagement panel
-    const panel = document.querySelector(
-      'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]'
-    );
-    if (panel) {
-      panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
-    }
-    const closeBtn = document.querySelector('button[aria-label="Close transcript"]');
-    if (closeBtn) closeBtn.click();
-  }
- 
+
   static _parseXml(xml) {
     const segments = [];
     const regex = /<text start="([\d.]+)"(?:[^>]*dur="([\d.]+)")?[^>]*>([\s\S]*?)<\/text>/g;
     let match;
     while ((match = regex.exec(xml)) !== null) {
-      const text = match[3].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/<[^>]+>/g, '').trim();
-      if (text) segments.push({ start: parseFloat(match[1]), duration: parseFloat(match[2] || '2'), text });
+      const text = match[3].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/<[^>]+>/g,'').trim();
+      if (text) segments.push({ start: parseFloat(match[1]), duration: parseFloat(match[2]||'2'), text });
     }
-    return segments.length > 0 ? segments : null;
+    return segments.length ? segments : null;
   }
- 
+
+  static _parseJson3(data) {
+    if (!data?.events) return null;
+    const segs = data.events
+      .filter(e => e.segs)
+      .map(e => ({ start: (e.tStartMs||0)/1000, duration: (e.dDurationMs||2000)/1000, text: e.segs.map(s => s.utf8||'').join('').trim() }))
+      .filter(s => s.text);
+    return segs.length ? segs : null;
+  }
+
+  static async fetchTranscript(videoId) {
+    if (!videoId) return null;
+
+    // Strategy 1: Read from DOM (transcript panel already open — most reliable)
+    try {
+      const dom = YouTubeTranscriptFetcher._readFromDOM();
+      if (dom?.length) return dom;
+    } catch(e) {}
+
+    // Strategy 2: ytInitialPlayerResponse (only if video ID matches — means it's fresh)
+    try {
+      const resp = window.ytInitialPlayerResponse;
+      if (resp?.videoDetails?.videoId === videoId) {
+        const tracks = resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        if (tracks?.length) {
+          const track = tracks.find(t => t.languageCode === 'en' && t.kind !== 'asr')
+                     || tracks.find(t => t.languageCode === 'en')
+                     || tracks[0];
+          if (track?.baseUrl) {
+            const jRes = await fetch(track.baseUrl + '&fmt=json3', { credentials: 'include' });
+            if (jRes.ok) {
+              const segs = YouTubeTranscriptFetcher._parseJson3(await jRes.json().catch(()=>null));
+              if (segs) { console.log('[WhereAmI] Transcript via json3:', segs.length, 'segs'); return segs; }
+            }
+            const xRes = await fetch(track.baseUrl, { credentials: 'include' });
+            if (xRes.ok) {
+              const segs = YouTubeTranscriptFetcher._parseXml(await xRes.text());
+              if (segs) { console.log('[WhereAmI] Transcript via XML:', segs.length, 'segs'); return segs; }
+            }
+          }
+        }
+      }
+    } catch(e) { console.warn('[WhereAmI] Strategy 2 failed:', e.message); }
+
+    // Strategy 3: Force-open transcript panel, wait for DOM to populate, then read
+    try {
+      const panel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]');
+      if (panel) {
+        const wasHidden = panel.getAttribute('visibility') !== 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED';
+        if (wasHidden) panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
+        for (let i = 0; i < 10; i++) {
+          await new Promise(r => setTimeout(r, 300));
+          const dom = YouTubeTranscriptFetcher._readFromDOM();
+          if (dom?.length) {
+            if (wasHidden) panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+            console.log('[WhereAmI] Transcript via forced panel:', dom.length, 'segs');
+            return dom;
+          }
+        }
+        if (wasHidden) panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+      }
+    } catch(e) {}
+
+    // Strategy 4: Fresh page fetch + timedtext URL extraction
+    try {
+      const html = await (await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+        credentials: 'include', headers: { 'Accept-Language': 'en-US,en;q=0.9' }
+      })).text();
+      const urls = [];
+      const re = /"baseUrl":"(https:[^"]*timedtext[^"]*)"/g; let m;
+      while ((m = re.exec(html)) !== null) urls.push(m[1].replace(/\\u0026/g,'&').replace(/\\/g,''));
+      if (urls.length) {
+        const enUrl = urls.find(u => u.includes('lang=en')) || urls[0];
+        const jRes = await fetch(enUrl + '&fmt=json3');
+        if (jRes.ok) {
+          const segs = YouTubeTranscriptFetcher._parseJson3(await jRes.json().catch(()=>null));
+          if (segs) { console.log('[WhereAmI] Transcript via page fetch json3:', segs.length, 'segs'); return segs; }
+        }
+        const xRes = await fetch(enUrl);
+        if (xRes.ok) {
+          const segs = YouTubeTranscriptFetcher._parseXml(await xRes.text());
+          if (segs) { console.log('[WhereAmI] Transcript via page fetch XML:', segs.length, 'segs'); return segs; }
+        }
+      }
+    } catch(e) { console.warn('[WhereAmI] Strategy 4 failed:', e.message); }
+
+    console.warn('[WhereAmI] All transcript strategies failed');
+    return null;
+  }
+
   static extractWindow(segments, startSeconds, endSeconds) {
     if (!segments) return null;
-    let inWindow = segments.filter(s => s.start >= startSeconds && s.start <= endSeconds);
-    if (inWindow.length === 0) { inWindow = segments.filter(s => s.start <= endSeconds).slice(-8); }
-    return inWindow.map(s => s.text).join(' ') || null;
+    let w = segments.filter(s => s.start >= startSeconds && s.start <= endSeconds);
+    if (w.length < 2) w = segments.filter(s => s.start <= endSeconds).slice(-10);
+    return w.length ? w.map(s => s.text).join(' ') : null;
   }
 }
- 
+
 const CATCHUP_OPTIONS = [
   { id: 'last30s',   label: 'Last 30 seconds', seconds: 30 },
   { id: 'last2min',  label: 'Last 2 minutes',  seconds: 120 },
@@ -286,26 +193,6 @@ function calculateWindow(option, currentTime) {
   return { start, end };
 }
  
-class WhereAmI {
-  constructor(adapter, { onSummaryReady, onError } = {}) {
-    this.adapter = adapter;
-    this.onSummaryReady = onSummaryReady || (() => {});
-    this.onError = onError || console.error;
-  }
-  static getOptions() { return CATCHUP_OPTIONS; }
-  buildRequest(optionId) {
-    if (!this.adapter || !this.adapter.isAvailable()) { this.onError('No video found on this page.'); return null; }
-    const option = CATCHUP_OPTIONS.find(o => o.id === optionId);
-    if (!option) { this.onError(`Unknown option: ${optionId}`); return null; }
-    const info = this.adapter.getVideoInfo();
-    const { start, end } = calculateWindow(option, info.currentTime);
-    return { optionId, optionLabel: option.label, videoTitle: info.title, videoId: info.videoId || '', videoType: info.type, currentTime: info.currentTime, windowStart: start, windowEnd: end, windowDuration: end - start, formattedStart: formatTime(start), formattedEnd: formatTime(end), totalDuration: info.duration };
-  }
-  deliverSummary(request, summaryText) { this.onSummaryReady({ ...request, summaryText, deliveredAt: Date.now() }); }
-  pauseForSummary() { this.adapter?.pause(); }
-  resume() { this.adapter?.play(); }
-}
- 
 const SYSTEM_PROMPT = `You are a concise study assistant helping ADHD students quickly re-orient themselves while watching educational videos. Produce a tight, scannable bullet-point summary. Rules:
 - 3 to 5 bullets max
 - Each bullet 15 words or less
@@ -322,50 +209,45 @@ function buildPrompt(request, transcriptText) {
 }
  
 class AnthropicProvider {
-  constructor(apiKey) { this.apiKey = apiKey; this.model = 'claude-sonnet-4-5'; }
+  constructor(apiKey) { this.apiKey = apiKey; }
   async summarize(request, transcriptText) {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: this.model, max_tokens: 400, system: SYSTEM_PROMPT, messages: [{ role: 'user', content: buildPrompt(request, transcriptText) }] }),
+      body: JSON.stringify({ model: 'claude-haiku-4-5', max_tokens: 400, system: SYSTEM_PROMPT, messages: [{ role: 'user', content: buildPrompt(request, transcriptText) }] }),
     });
-    if (!response.ok) { const err = await response.json().catch(() => ({})); throw new Error(err.error?.message || `Anthropic API error ${response.status}`); }
-    const data = await response.json();
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error?.message || `API error ${res.status}`); }
+    const data = await res.json();
     return data.content?.[0]?.text?.trim() || 'No summary available.';
   }
 }
- 
+
 class OpenRouterProvider {
-  constructor(apiKey) { this.apiKey = apiKey; this.model = 'anthropic/claude-sonnet-4'; }
+  constructor(apiKey) { this.apiKey = apiKey; }
   async summarize(request, transcriptText) {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${this.apiKey}` },
-      body: JSON.stringify({ model: this.model, max_tokens: 400, messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: buildPrompt(request, transcriptText) }] }),
+      body: JSON.stringify({ model: 'anthropic/claude-haiku-4.5', max_tokens: 400, messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: buildPrompt(request, transcriptText) }] }),
     });
-    if (!response.ok) { const err = await response.json().catch(() => ({})); throw new Error(err.error?.message || `OpenRouter API error ${response.status}`); }
-    const data = await response.json();
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error?.message || `API error ${res.status}`); }
+    const data = await res.json();
     return data.choices?.[0]?.message?.content?.trim() || 'No summary available.';
   }
 }
- 
+
 class MockSummaryProvider {
-  async summarize(request, transcriptText) {
-    await new Promise(r => setTimeout(r, 900));
-    const { formattedStart, formattedEnd } = request;
-    if (transcriptText) {
-      return `• **Transcript found** for this window\n• Content begins: "${transcriptText.slice(0, 60)}..."\n• **Mock mode** active — add an API key for real summaries\n\nRe-entry tip: Add your API key in the Service Worker console to get real AI summaries.`;
-    }
-    return `• **Introduction** covered at ${formattedStart} - topic was set up\n• **Key concept** explained with an example around the midpoint\n• **Supporting detail** added just before ${formattedEnd}\n• The presenter **emphasized** this will appear again later\n\nRe-entry tip: Listen for the transition phrase after the concept recap.`;
+  async summarize(request) {
+    await new Promise(r => setTimeout(r, 800));
+    return `• **Introduction** of the topic was set up\n• **Key concept** explained with an example\n• The presenter **emphasized** this will come up again\n\nRe-entry tip: Add your API key in Options to get real AI summaries.`;
   }
 }
- 
+
 class ClaudeSummaryProvider {
   static fromKey(apiKey) {
     if (!apiKey) return new MockSummaryProvider();
     if (apiKey.startsWith('sk-ant-')) return new AnthropicProvider(apiKey);
     if (apiKey.startsWith('sk-or-'))  return new OpenRouterProvider(apiKey);
-    console.warn('[WhereAmI] Unrecognised API key prefix, trying Anthropic.');
     return new AnthropicProvider(apiKey);
   }
 }
@@ -374,44 +256,75 @@ class ClaudeSummaryProvider {
   'use strict';
  
   const WIDGET_ID = 'whereami-widget';
-  let widget   = null;
-  let whereAmI = null;
+  let widget = null;
   let provider = null;
+  let adapter = null;
   let transcriptCache = { videoId: null, segments: null };
  
+  function getAdapter() {
+    // Try existing adapter
+    if (adapter) {
+      try { if (adapter.isAvailable()) return adapter; } catch (_) {}
+    }
+    // Fresh YouTubeAdapter
+    try {
+      const a = new YouTubeAdapter();
+      if (a.isAvailable()) { adapter = a; return adapter; }
+    } catch (_) {}
+    // Fallback: grab video element directly (handles cases where player API not ready)
+    try {
+      const playerEl = document.querySelector('#movie_player, .html5-video-player');
+      const video = document.querySelector('#movie_player video, .html5-video-player video, video');
+      if (playerEl && typeof playerEl.getCurrentTime === 'function') {
+        adapter = new YouTubeAdapter();
+        adapter._player = playerEl;
+        return adapter;
+      }
+      if (video && video.readyState >= 2) {
+        adapter = {
+          isAvailable: () => true,
+          getVideoInfo: () => ({
+            currentTime: video.currentTime,
+            duration: video.duration || 0,
+            title: document.title.replace(' - YouTube', ''),
+            videoId: new URLSearchParams(window.location.search).get('v') || '',
+            type: 'youtube',
+            paused: video.paused,
+          }),
+          pause: () => { try { video.pause(); } catch(_){} },
+          play:  () => { try { video.play(); } catch(_){} },
+          seek:  (s) => { try { video.currentTime = s; } catch(_){} },
+        };
+        return adapter;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   function init() {
     if (document.getElementById(WIDGET_ID)) return;
-    // Show widget immediately — get adapter lazily when button is clicked
+    if (!window.location.pathname.startsWith('/watch')) return;
     chrome.storage.local.get('claudeApiKey', ({ claudeApiKey }) => {
       provider = ClaudeSummaryProvider.fromKey(claudeApiKey || '');
       injectWidget();
       wireEvents();
-      // Try to get adapter and prefetch transcript in background
-      tryPrefetch();
+      // Pre-fetch transcript in background
+      setTimeout(() => {
+        const a = getAdapter();
+        if (a) {
+          const vid = new URLSearchParams(window.location.search).get('v') || '';
+          if (vid) prefetchTranscript(vid);
+        }
+      }, 2000);
     });
-  }
-
-  function tryPrefetch() {
-    const adapter = VideoAdapterFactory.create();
-    if (adapter) {
-      whereAmI = new WhereAmI(adapter, { onSummaryReady: showSummary, onError: showError });
-      const videoId = new URLSearchParams(window.location.search).get('v') || '';
-      if (videoId) prefetchTranscript(videoId);
-    } else {
-      setTimeout(tryPrefetch, 800);
-    }
   }
  
   async function prefetchTranscript(videoId) {
-    if (transcriptCache.videoId === videoId) return;
-    console.log('[WhereAmI] Fetching transcript for video:', videoId);
+    // Only skip if we already have segments — always retry if previous fetch failed
+    if (transcriptCache.videoId === videoId && transcriptCache.segments) return;
     const segments = await YouTubeTranscriptFetcher.fetchTranscript(videoId);
     transcriptCache = { videoId, segments };
-    if (segments) {
-      console.log(`[WhereAmI] Transcript loaded — ${segments.length} segments`);
-    } else {
-      console.warn('[WhereAmI] Transcript unavailable — will use title fallback');
-    }
+    console.log('[WhereAmI] Transcript:', segments ? `${segments.length} segs` : 'unavailable');
   }
  
   function injectWidget() {
@@ -420,7 +333,7 @@ class ClaudeSummaryProvider {
     widget.setAttribute('role', 'complementary');
     widget.setAttribute('aria-label', 'Where Am I — video catch-up');
  
-    const opts = WhereAmI.getOptions().map(o =>
+    const opts = CATCHUP_OPTIONS.map(o =>
       `<button class="wai-opt ${o.id === 'fromStart' ? 'wai-opt--special' : ''}" data-id="${o.id}">${o.label}</button>`
     ).join('');
  
@@ -432,10 +345,10 @@ class ClaudeSummaryProvider {
         <div class="wai-panel-label">Catch me up on the last…</div>
         <div class="wai-opts">${opts}</div>
       </div>
-      <div class="wai-summary" id="wai-summary" aria-live="polite" aria-hidden="true">
+      <div class="wai-summary" id="wai-summary" aria-hidden="true">
         <div class="wai-summary-header">
           <span class="wai-summary-tag" id="wai-tag"></span>
-          <button class="wai-close" id="wai-close">X</button>
+          <button class="wai-close" id="wai-close">✕</button>
         </div>
         <div class="wai-summary-range" id="wai-range"></div>
         <div class="wai-transcript-status" id="wai-transcript-status"></div>
@@ -461,54 +374,75 @@ class ClaudeSummaryProvider {
  
     widget.querySelectorAll('.wai-opt').forEach(btn => {
       btn.addEventListener('click', async () => {
+        // Close the panel, show summary panel immediately (in loading state)
         panel.setAttribute('aria-hidden', 'true');
- 
-        // Get adapter lazily if not ready yet
-        if (!whereAmI) {
-          const adapter = VideoAdapterFactory.create();
-          if (!adapter) { showError('Video player not ready yet. Try again in a moment.'); return; }
-          whereAmI = new WhereAmI(adapter, { onSummaryReady: showSummary, onError: showError });
-        }
 
-        const request = whereAmI.buildRequest(btn.dataset.id);
-        if (!request) return;
- 
-        whereAmI.pauseForSummary();
+        // Get the current adapter — retry if player not ready
+        let a = getAdapter();
+        if (!a) {
+          // Wait up to 3 seconds for the player
+          for (let i = 0; i < 6; i++) {
+            await new Promise(r => setTimeout(r, 500));
+            a = getAdapter();
+            if (a) break;
+          }
+        }
+        if (!a) { showError('Video player not ready yet. Try again in a moment.'); return; }
+
+        // Snapshot current time before pausing
+        const info = a.getVideoInfo();
+        const option = CATCHUP_OPTIONS.find(o => o.id === btn.dataset.id);
+        if (!option) return;
+        const { start, end } = calculateWindow(option, info.currentTime);
+        const request = {
+          optionId: option.id, optionLabel: option.label,
+          videoTitle: info.title, videoId: info.videoId || '',
+          currentTime: info.currentTime,
+          windowStart: start, windowEnd: end,
+          windowDuration: end - start,
+          formattedStart: formatTime(start), formattedEnd: formatTime(end),
+          totalDuration: info.duration
+        };
+
+        // Pause the video
+        a.pause();
+
+        // Show loading state immediately
         showLoading(request);
- 
+
         try {
-          if (request.videoId && transcriptCache.videoId !== request.videoId) {
+          // Always fetch/retry transcript — don't skip if previous attempt returned null
+          if (request.videoId) {
             await prefetchTranscript(request.videoId);
           }
- 
+
           const transcriptText = YouTubeTranscriptFetcher.extractWindow(
-            transcriptCache.segments,
-            request.windowStart,
-            request.windowEnd
+            transcriptCache.segments, request.windowStart, request.windowEnd
           );
- 
+
           const statusEl = widget.querySelector('#wai-transcript-status');
           if (transcriptText) {
-            statusEl.textContent = 'Using video transcript';
+            statusEl.textContent = '✓ Using video transcript';
             statusEl.style.color = '#8fb6d8';
           } else {
             statusEl.textContent = 'No transcript — using title as context';
             statusEl.style.color = '#5f86a6';
           }
- 
+
           const text = await provider.summarize(request, transcriptText);
-          whereAmI.deliverSummary(request, text);
+          showSummary(text);
         } catch (err) {
           showError(err.message);
         }
       });
     });
  
-    widget.querySelector('#wai-close').addEventListener('click', () =>
-      summary.setAttribute('aria-hidden', 'true')
-    );
+    widget.querySelector('#wai-close').addEventListener('click', () => {
+      summary.setAttribute('aria-hidden', 'true');
+    });
     widget.querySelector('#wai-resume').addEventListener('click', () => {
-      whereAmI.resume();
+      const a = getAdapter();
+      a?.play();
       summary.setAttribute('aria-hidden', 'true');
     });
     widget.querySelector('#wai-new').addEventListener('click', () => {
@@ -518,43 +452,45 @@ class ClaudeSummaryProvider {
   }
  
   function showLoading(request) {
-    widget.querySelector('#wai-tag').textContent               = request.optionLabel;
-    widget.querySelector('#wai-range').textContent             = `${request.formattedStart} to ${request.formattedEnd}`;
-    widget.querySelector('#wai-transcript-status').textContent  = 'Fetching transcript...';
-    widget.querySelector('#wai-transcript-status').style.color  = '#5f86a6';
-    widget.querySelector('#wai-body').innerHTML                = '<span class="wai-spinner"></span> Generating catch-up...';
+    widget.querySelector('#wai-tag').textContent = request.optionLabel;
+    widget.querySelector('#wai-range').textContent = `${request.formattedStart} to ${request.formattedEnd}`;
+    widget.querySelector('#wai-transcript-status').textContent = 'Fetching transcript…';
+    widget.querySelector('#wai-transcript-status').style.color = '#5f86a6';
+    widget.querySelector('#wai-body').innerHTML = '<span class="wai-spinner"></span> Generating catch-up…';
     widget.querySelector('#wai-summary').setAttribute('aria-hidden', 'false');
   }
  
-  function showSummary(result) {
-    widget.querySelector('#wai-body').innerHTML = renderMarkdown(result.summaryText);
+  function showSummary(text) {
+    widget.querySelector('#wai-body').innerHTML = renderMarkdown(text);
   }
  
   function showError(msg) {
-    widget.querySelector('#wai-body').innerHTML = `<span class="wai-error">Error: ${msg}</span>`;
+    widget.querySelector('#wai-summary').setAttribute('aria-hidden', 'false');
+    widget.querySelector('#wai-body').innerHTML = `<span class="wai-error">⚠ ${msg}</span>`;
   }
  
   function renderMarkdown(text) {
     return text.split('\n').filter(l => l.trim()).map(line => {
       const safe     = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const withBold = safe.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-      if (/^[*-]/.test(line))             return `<div class="wai-bullet">${withBold.replace(/^[*-]\s*/,'')}</div>`;
-      if (line.startsWith('Re-entry'))    return `<div class="wai-reentry">${withBold}</div>`;
+      if (/^[*-]/.test(line))          return `<div class="wai-bullet">${withBold.replace(/^[*-]\s*/,'')}</div>`;
+      if (line.startsWith('Re-entry')) return `<div class="wai-reentry">${withBold}</div>`;
       return `<p>${withBold}</p>`;
     }).join('');
   }
  
   document.addEventListener('yt-navigate-finish', () => {
-    const ex = document.getElementById(WIDGET_ID);
-    if (ex) ex.remove();
+    document.getElementById(WIDGET_ID)?.remove();
+    widget = null;
+    adapter = null;
     transcriptCache = { videoId: null, segments: null };
-    setTimeout(init, 600);
+    setTimeout(init, 800);
   });
  
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(init, 1000));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(init, 1200));
   } else {
-    setTimeout(init, 1000);
+    setTimeout(init, 1200);
   }
  
 })();

@@ -484,8 +484,81 @@
     return out.slice(0, limit);
   }
 
-  async function fetchSegmentSummary(apiKey, videoTitle, startS, endS) {
-    const prompt = `The viewer is stuck rewinding an educational YouTube segment (about ${Math.round(startS)}s–${Math.round(endS)}s) titled "${videoTitle}". In 2–3 short sentences: validate that frustration is normal, encourage a tiny break or slower pace, and give a plain-language guess of what that part of a video like this usually explains. No bullet points. Warm tone.`;
+  async function fetchFrustrationTranscript(videoId) {
+    function parseXml(xml) {
+      const segs = []; const rx = /<text start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g; let m;
+      while ((m = rx.exec(xml)) !== null) {
+        const t = m[2].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]+>/g,'').trim();
+        if (t) segs.push({ s: parseFloat(m[1]), text: t });
+      }
+      return segs.length ? segs : null;
+    }
+    // Strategy 1: ytInitialPlayerResponse (only if it matches this video)
+    try {
+      const resp = window.ytInitialPlayerResponse;
+      if (resp?.videoDetails?.videoId === videoId) {
+        const tracks = resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        if (tracks?.length) {
+          const track = tracks.find(t => t.languageCode === 'en' && t.kind !== 'asr')
+                     || tracks.find(t => t.languageCode === 'en')
+                     || tracks[0];
+          if (track?.baseUrl) {
+            // Try json3 first
+            const jRes = await fetch(track.baseUrl + '&fmt=json3', { credentials: 'include' });
+            if (jRes.ok) {
+              const data = await jRes.json().catch(() => null);
+              if (data?.events) {
+                const segs = data.events.filter(e => e.segs)
+                  .map(e => ({ s: (e.tStartMs||0)/1000, text: e.segs.map(x=>x.utf8||'').join('').trim() }))
+                  .filter(s => s.text);
+                if (segs.length) return segs;
+              }
+            }
+            // Fallback XML
+            const xRes = await fetch(track.baseUrl, { credentials: 'include' });
+            if (xRes.ok) { const xml = await xRes.text(); const s = parseXml(xml); if (s) return s; }
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    // Strategy 2: Fetch fresh page
+    try {
+      const url = 'https://www.youtube.com/watch?v=' + videoId;
+      const html = await (await fetch(url, {
+        credentials: 'include', headers: { 'Accept-Language': 'en-US,en;q=0.9' }
+      })).text();
+      const urls = []; const re = /"baseUrl":"(https:[^"]*timedtext[^"]*)"/g; let m;
+      while ((m = re.exec(html)) !== null) urls.push(m[1].replace(/\\u0026/g,'&').replace(/\\/g,''));
+      if (urls.length) {
+        const enUrl = urls.find(u => u.includes('lang=en')) || urls[0];
+        const jRes = await fetch(enUrl + '&fmt=json3');
+        if (jRes.ok) {
+          const data = await jRes.json().catch(() => null);
+          if (data?.events) {
+            const segs = data.events.filter(e => e.segs)
+              .map(e => ({ s: (e.tStartMs||0)/1000, text: e.segs.map(x=>x.utf8||'').join('').trim() }))
+              .filter(s => s.text);
+            if (segs.length) return segs;
+          }
+        }
+        const xRes = await fetch(enUrl);
+        if (xRes.ok) { const xml = await xRes.text(); const s = parseXml(xml); if (s) return s; }
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  async function fetchSegmentSummary(apiKey, videoTitle, startS, endS, transcriptSegs) {
+    // Extract the relevant transcript window
+    let transcriptSnippet = '';
+    if (transcriptSegs && transcriptSegs.length) {
+      const window = transcriptSegs.filter(s => s.s >= startS && s.s <= endS);
+      const relevant = window.length >= 2 ? window : transcriptSegs.filter(s => s.s <= endS).slice(-8);
+      transcriptSnippet = relevant.map(s => s.text).join(' ').slice(0, 1200);
+    }
+    const prompt = transcriptSnippet
+      ? `A student is rewinding the same section of a YouTube video multiple times (${Math.round(startS)}s–${Math.round(endS)}s) in a video called "${videoTitle}". Here is what that section actually says:\n\n"${transcriptSnippet}"\n\nPlease:\n1. Give a plain-English explanation of what this section covers (2–3 sentences)\n2. Identify the likely concept the student is struggling with\n3. Give one warm, encouraging tip\n\nKeep it concise and friendly.`
+      : `A student is rewinding the same section of a YouTube video multiple times (around ${Math.round(startS)}s) in a video called "${videoTitle}". In 2–3 short sentences: validate that frustration is normal, encourage a tiny break or slower pace, and give a plain-language guess of what that part of a video like this usually explains. Warm tone.`;
     if (apiKey.startsWith("sk-ant-")) {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
@@ -496,7 +569,7 @@
           "anthropic-dangerous-direct-browser-access": "true",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-5",
+          model: "claude-haiku-4-5",
           max_tokens: 220,
           messages: [{ role: "user", content: prompt }],
         }),
@@ -513,7 +586,7 @@
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: "anthropic/claude-sonnet-4",
+          model: "anthropic/claude-haiku-4.5",
           max_tokens: 220,
           messages: [{ role: "user", content: prompt }],
         }),
@@ -593,11 +666,14 @@
     try {
       const { claudeApiKey } = await chrome.storage.local.get(["claudeApiKey"]);
       if (claudeApiKey && String(claudeApiKey).length > 10) {
+        // Fetch real transcript first so the summary is grounded in actual content
+        const transcriptSegs = await fetchFrustrationTranscript(videoId);
         summaryText = await fetchSegmentSummary(
           String(claudeApiKey),
           title,
           bucketStart,
           bucketStart + FR_SEGMENT_SEC,
+          transcriptSegs,
         );
       }
     } catch {
@@ -760,7 +836,6 @@
     attachNavGuard();
     startFrustrationWatcher();
     startIdleWatcher();
-    injectCaptionsOverlay();
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -862,40 +937,6 @@
     resetIdleTimer();
   }
 
-  // ─────────────────────────────────────────────────────────────
-  //  CAPTIONS OVERLAY — mirror YouTube's own captions, styled
-  // ─────────────────────────────────────────────────────────────
-  const CAPTIONS_ID = "ae-yt-captions";
-  let captionsObserver = null;
-
-  function injectCaptionsOverlay() {
-    if (document.getElementById(CAPTIONS_ID)) return;
-    const overlay = document.createElement("div");
-    overlay.id = CAPTIONS_ID;
-    overlay.style.cssText = [
-      "position:fixed","bottom:90px","left:50%","transform:translateX(-50%)",
-      "z-index:2147483630","pointer-events:none","max-width:70vw","text-align:center",
-      "font:700 1.25rem/1.5 \"Georgia\",\"Times New Roman\",serif",
-      "color:#cfe3f1","text-shadow:0 1px 6px rgba(36,58,94,0.7),0 0 12px rgba(36,58,94,0.4)",
-      "background:rgba(36,58,94,.75)","border-radius:10px",
-      "padding:6px 14px","opacity:0","transition:opacity .2s",
-    ].join(";");
-    document.body.appendChild(overlay);
-    const update = () => {
-      const seg = document.querySelector(".ytp-caption-segment");
-      const text = seg?.textContent?.trim() || "";
-      overlay.textContent = text;
-      overlay.style.opacity = text ? "1" : "0";
-    };
-    if (captionsObserver) captionsObserver.disconnect();
-    captionsObserver = new MutationObserver(update);
-    const tryAttach = () => {
-      const container = document.querySelector(".ytp-caption-window-container");
-      if (container) { captionsObserver.observe(container, { childList:true, subtree:true, characterData:true }); update(); }
-      else setTimeout(tryAttach, 1000);
-    };
-    tryAttach();
-  }
-
+  
   void setupForPage();
 })();

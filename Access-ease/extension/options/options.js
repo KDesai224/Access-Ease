@@ -64,9 +64,22 @@ $("#api-url").addEventListener("change", async () => {
   await chrome.storage.local.set({ apiBaseUrl: u || "http://127.0.0.1:3847" });
 });
 
-$("#claude-api-key").addEventListener("change", async () => {
+$("#save-api-key")?.addEventListener("click", async () => {
   const v = $("#claude-api-key").value.trim();
+  if (!v) {
+    $("#api-key-status").textContent = "Key cleared.";
+    await chrome.storage.local.set({ claudeApiKey: "" });
+    return;
+  }
+  if (!v.startsWith("sk-ant-") && !v.startsWith("sk-or-")) {
+    $("#api-key-status").textContent = "⚠ Key should start with sk-ant- or sk-or-";
+    $("#api-key-status").style.color = "#e57";
+    return;
+  }
   await chrome.storage.local.set({ claudeApiKey: v });
+  $("#api-key-status").textContent = "✓ API key saved!";
+  $("#api-key-status").style.color = "#4ade80";
+  setTimeout(() => { $("#api-key-status").textContent = ""; }, 3000);
 });
 
 $("#youtube-focus-enabled")?.addEventListener("change", async () => {

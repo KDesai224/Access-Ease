@@ -66,19 +66,23 @@
       </section>
 
       <section class="panel" aria-labelledby="video-label">
-        <h2 id="video-label" class="panel-title">Where Am I? summaries</h2>
+        <h2 id="video-label" class="panel-title">AI Features (Where Am I, Quiz, Frustration Help)</h2>
         <p class="help">
-          Optional. If provided, the extension can generate catch-up summaries for educational
-          videos. If empty, it falls back to a mock summary.
+          Paste your Claude API key here to unlock AI-powered summaries, the 5-minute quiz, and
+          transcript-based frustration help. Get a key at console.anthropic.com — starts with sk-ant-...
         </p>
-        <label for="claude-api-key" class="label">Claude/OpenRouter API key</label>
+        <label for="claude-api-key" class="label">Claude API key</label>
         <input
           id="claude-api-key"
           type="password"
           class="text-input"
-          placeholder="sk-ant-... or sk-or-..."
+          placeholder="sk-ant-api03-..."
           autocomplete="off"
         />
+        <div class="btn-row" style="margin-top:10px">
+          <button type="button" class="btn primary" id="save-api-key">Save API key</button>
+        </div>
+        <p id="api-key-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <section class="panel muted">

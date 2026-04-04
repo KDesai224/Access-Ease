@@ -156,6 +156,7 @@
     bindEvents();
     initReadingProgress();
     void hydrateAnnotations();
+    initExplainSimply();
   }
 
   // --- Reading Progress ---
@@ -738,6 +739,231 @@
     });
 
     completionBackdrop.addEventListener("click", hideCompletionPopup);
+  }
+
+
+  // --- Explain Simply ---
+  function initExplainSimply() {
+    // Inject styles
+    if (!document.getElementById("ae-explain-style")) {
+      const style = document.createElement("style");
+      style.id = "ae-explain-style";
+      style.textContent = `
+        .ae-explain-btn {
+          position: absolute;
+          right: -14px;
+          top: 4px;
+          width: 26px;
+          height: 26px;
+          border-radius: 50%;
+          background: linear-gradient(135deg, #8fb6d8, #5f86a6);
+          border: none;
+          color: #fff;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          display: none;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 2px 8px rgba(36,58,94,0.28);
+          z-index: 9999;
+          line-height: 1;
+          transition: transform 0.12s, box-shadow 0.12s;
+          font-family: sans-serif;
+        }
+        .ae-explain-btn:hover {
+          transform: scale(1.15);
+          box-shadow: 0 4px 14px rgba(36,58,94,0.38);
+        }
+        .ae-explain-popup {
+          position: absolute;
+          left: 0;
+          right: 0;
+          margin-top: 6px;
+          background: #243a5e;
+          border: 1px solid #5f86a6;
+          border-radius: 12px;
+          padding: 14px 16px;
+          color: #cfe3f1;
+          font-family: "Georgia", "Times New Roman", serif;
+          font-size: 0.97rem;
+          line-height: 1.6;
+          box-shadow: 0 8px 28px rgba(36,58,94,0.35);
+          z-index: 9998;
+          display: none;
+        }
+        .ae-explain-popup.ae-explain-visible { display: block; }
+        .ae-explain-popup-header {
+          font-family: "Courier New", Courier, monospace;
+          font-size: 0.82rem;
+          font-weight: 700;
+          color: #8fb6d8;
+          margin-bottom: 8px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+        .ae-explain-close {
+          background: none;
+          border: none;
+          color: #5f86a6;
+          cursor: pointer;
+          font-size: 14px;
+          line-height: 1;
+          padding: 0;
+        }
+        .ae-explain-close:hover { color: #cfe3f1; }
+        .ae-explain-loading {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          color: #5f86a6;
+          font-family: "Courier New", Courier, monospace;
+          font-size: 0.85rem;
+        }
+        .ae-explain-spin {
+          width: 14px; height: 14px;
+          border: 2px solid #5f86a6;
+          border-top-color: #8fb6d8;
+          border-radius: 50%;
+          animation: ae-explain-spin 0.7s linear infinite;
+          flex-shrink: 0;
+        }
+        @keyframes ae-explain-spin { to { transform: rotate(360deg); } }
+        p:hover .ae-explain-btn,
+        p.ae-explain-hovered .ae-explain-btn { display: inline-flex; }
+        p { position: relative; }
+      `;
+      document.head.appendChild(style);
+    }
+
+    // Find article paragraphs (reasonable length only)
+    function getArticleParagraphs() {
+      const candidates = document.querySelectorAll("article p, .article-body p, .post-content p, .entry-content p, .story-body p, main p, [itemprop='articleBody'] p");
+      const all = candidates.length > 3 ? candidates : document.querySelectorAll("p");
+      return Array.from(all).filter(p => {
+        const text = p.textContent.trim();
+        return text.length > 80 && !p.closest("#access-ease-bar, #ae-annotation-composer, #ae-explain-popup-root");
+      });
+    }
+
+    async function explainParagraph(text, popup) {
+      popup.querySelector(".ae-explain-body").innerHTML =
+        '<div class="ae-explain-loading"><span class="ae-explain-spin"></span> Simplifying…</div>';
+      popup.classList.add("ae-explain-visible");
+
+      try {
+        const { claudeApiKey } = await chrome.storage.local.get(["claudeApiKey"]);
+        if (!claudeApiKey) {
+          popup.querySelector(".ae-explain-body").textContent =
+            "Add an API key in Options to use this feature.";
+          return;
+        }
+
+        const prompt = `Explain this paragraph in much simpler language. Use plain, everyday words. Keep it to 2-3 sentences max. Don't start with "This paragraph says" — just explain the idea directly.\n\nParagraph:\n"${text.slice(0, 800)}"`;
+
+        let result = "";
+        if (claudeApiKey.startsWith("sk-ant-")) {
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": claudeApiKey,
+              "anthropic-version": "2023-06-01",
+              "anthropic-dangerous-direct-browser-access": "true",
+            },
+            body: JSON.stringify({
+              model: "claude-haiku-4-5",
+              max_tokens: 200,
+              messages: [{ role: "user", content: prompt }],
+            }),
+          });
+          if (!res.ok) throw new Error(`API ${res.status}`);
+          const data = await res.json();
+          result = data.content?.[0]?.text?.trim() || "";
+        } else if (claudeApiKey.startsWith("sk-or-")) {
+          const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${claudeApiKey}` },
+            body: JSON.stringify({
+              model: "anthropic/claude-haiku-4.5",
+              max_tokens: 200,
+              messages: [{ role: "user", content: prompt }],
+            }),
+          });
+          if (!res.ok) throw new Error(`API ${res.status}`);
+          const data = await res.json();
+          result = data.choices?.[0]?.message?.content?.trim() || "";
+        }
+
+        popup.querySelector(".ae-explain-body").textContent = result || "Could not simplify this paragraph.";
+      } catch (err) {
+        popup.querySelector(".ae-explain-body").textContent = `Error: ${err.message}`;
+      }
+    }
+
+    function attachToParas() {
+      getArticleParagraphs().forEach(para => {
+        if (para.dataset.aeExplain) return; // already wired
+        para.dataset.aeExplain = "1";
+        para.style.position = "relative";
+
+        // The button
+        const btn = document.createElement("button");
+        btn.className = "ae-explain-btn";
+        btn.title = "Explain simply";
+        btn.textContent = "?";
+        btn.setAttribute("aria-label", "Explain this paragraph simply");
+
+        // The popup (sits below the paragraph)
+        const popup = document.createElement("div");
+        popup.className = "ae-explain-popup";
+        popup.innerHTML = `
+          <div class="ae-explain-popup-header">
+            <span>✦ Simpler explanation</span>
+            <button class="ae-explain-close" aria-label="Close">✕</button>
+          </div>
+          <div class="ae-explain-body"></div>`;
+
+        popup.querySelector(".ae-explain-close").addEventListener("click", (e) => {
+          e.stopPropagation();
+          popup.classList.remove("ae-explain-visible");
+        });
+
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const text = para.textContent.trim();
+          explainParagraph(text, popup);
+        });
+
+        // Show button on hover; hide only after a short delay so user can move to click it
+        let hideTimer = null;
+        function showBtn() {
+          clearTimeout(hideTimer);
+          btn.style.display = "inline-flex";
+        }
+        function scheduleHide() {
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(() => {
+            if (!popup.classList.contains("ae-explain-visible")) {
+              btn.style.display = "none";
+            }
+          }, 300);
+        }
+        para.addEventListener("mouseenter", showBtn);
+        para.addEventListener("mouseleave", scheduleHide);
+        btn.addEventListener("mouseenter", showBtn);
+        btn.addEventListener("mouseleave", scheduleHide);
+
+        para.appendChild(btn);
+        para.insertAdjacentElement("afterend", popup);
+      });
+    }
+
+    // Wire up existing paragraphs, then observe for new content
+    attachToParas();
+    const paraObserver = new MutationObserver(() => attachToParas());
+    paraObserver.observe(document.body, { childList: true, subtree: true });
   }
 
   // --- Init ---
