@@ -101,7 +101,6 @@
         "*://m.youtube.com/*"
       ],
       "js": [
-        "content/youtube-quiz.js",
         "content/youtube-focus.js"
       ],
       "run_at": "document_idle"
@@ -117,21 +116,6 @@
       ],
       "css": [
         "content/whereami/widget.css"
-      ],
-      "run_at": "document_idle",
-      "all_frames": false
-    },
-    {
-      "matches": [
-        "*://youtube.com/*",
-        "*://www.youtube.com/*",
-        "*://m.youtube.com/*"
-      ],
-      "js": [
-        "content/whereami-quiz/whereAmI.bundle.js"
-      ],
-      "css": [
-        "content/whereami-quiz/widget.css"
       ],
       "run_at": "document_idle",
       "all_frames": false
@@ -163,6 +147,21 @@
         "content/social-block.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://youtube.com/*",
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "content/whereami-quiz/whereAmI.bundle.js"
+      ],
+      "css": [
+        "content/whereami-quiz/widget.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ]
 }
