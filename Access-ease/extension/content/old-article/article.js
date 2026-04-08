@@ -57,28 +57,46 @@
     bar.id = "access-ease-bar";
     bar.innerHTML = `
       <div class="ae-left">
-        <span class="ae-brand">ACCESS-EASE</span>
+        <span class="ae-brand">Access-Ease</span>
         <div class="ae-divider"></div>
         <div class="ae-tools">
-          <button class="ae-btn" id="ae-bionic-btn">Bionic Reader</button>
+
+          <button class="ae-btn" id="ae-bionic-btn">
+            Bionic Reader
+          </button>
+
           <div class="ae-ruler-wrap">
-            <button class="ae-btn" id="ae-ruler-btn">Reading Ruler</button>
+            <button class="ae-btn" id="ae-ruler-btn">
+              Reading Ruler
+            </button>
             <div class="ae-popover" id="ae-ruler-popover">
               <div class="ae-popover-row">
-                <span class="ae-popover-label">Ruler Width</span>
+                <span class="ae-popover-label">Width</span>
                 <div class="ae-popover-controls">
                   <button class="ae-ctrl-btn" id="ae-rw-dec">−</button>
                   <span class="ae-ctrl-value" id="ae-rw-val">40</span>
                   <button class="ae-ctrl-btn" id="ae-rw-inc">+</button>
                 </div>
               </div>
+              <div class="ae-popover-row">
+                <span class="ae-popover-label">Colour</span>
+                <div class="ae-ruler-swatches">
+                  <button class="ae-ruler-swatch ae-ruler-active" data-color="yellow" title="Yellow"></button>
+                  <button class="ae-ruler-swatch" data-color="green" title="Green"></button>
+                  <button class="ae-ruler-swatch" data-color="pink" title="Pink"></button>
+                  <button class="ae-ruler-swatch" data-color="blue" title="Blue"></button>
+                </div>
+              </div>
             </div>
           </div>
+
           <div class="ae-type-wrap">
-            <button class="ae-btn" id="ae-type-btn">Type Settings</button>
+            <button class="ae-btn" id="ae-type-btn">
+              Text Size
+            </button>
             <div class="ae-popover" id="ae-type-popover">
               <div class="ae-popover-row">
-                <span class="ae-popover-label">Font Size</span>
+                <span class="ae-popover-label">Font size</span>
                 <div class="ae-popover-controls">
                   <button class="ae-ctrl-btn" id="ae-fs-dec">−</button>
                   <span class="ae-ctrl-value" id="ae-fs-val">16</span>
@@ -86,7 +104,7 @@
                 </div>
               </div>
               <div class="ae-popover-row">
-                <span class="ae-popover-label">Line Spacing</span>
+                <span class="ae-popover-label">Line spacing</span>
                 <div class="ae-popover-controls">
                   <button class="ae-ctrl-btn" id="ae-lh-dec">−</button>
                   <span class="ae-ctrl-value" id="ae-lh-val">1.6</span>
@@ -95,15 +113,35 @@
               </div>
             </div>
           </div>
-          <button class="ae-btn" id="ae-highlight-btn">Highlighter</button>
-          <div class="ae-annotation-wrap">
-            <button class="ae-btn" id="ae-annotation-btn">Annotations</button>
-            <div class="ae-popover ae-annotation-popover" id="ae-annotation-popover">
-              <p class="ae-annotation-help">Select article text, then add a note. Notes are saved for this page.</p>
-              <div class="ae-annotation-list" id="ae-annotation-list"></div>
-              <button class="ae-btn ae-annotation-clear" id="ae-clear-annotations-btn" type="button">Clear all notes</button>
+
+          <div class="ae-ruler-wrap">
+            <button class="ae-btn" id="ae-highlight-btn">
+              Highlighter
+            </button>
+            <div class="ae-popover" id="ae-highlight-popover" style="min-width:180px">
+              <div class="ae-popover-row">
+                <span class="ae-popover-label">Pick colour</span>
+                <div class="ae-hl-swatches">
+                  <button class="ae-hl-swatch ae-hl-active" data-color="yellow" title="Yellow"></button>
+                  <button class="ae-hl-swatch" data-color="green" title="Green"></button>
+                  <button class="ae-hl-swatch" data-color="pink" title="Pink"></button>
+                  <button class="ae-hl-swatch" data-color="blue" title="Blue"></button>
+                </div>
+              </div>
             </div>
           </div>
+
+          <div class="ae-annotation-wrap">
+            <button class="ae-btn" id="ae-annotation-btn">
+              Notes
+            </button>
+            <div class="ae-popover ae-annotation-popover" id="ae-annotation-popover">
+              <p class="ae-annotation-help">Select text in the article, then add a note. Notes are saved for this page.</p>
+              <div class="ae-annotation-list" id="ae-annotation-list"></div>
+              <button class="ae-btn ae-annotation-clear" id="ae-clear-annotations-btn" type="button">Clear all</button>
+            </div>
+          </div>
+
         </div>
       </div>
       <div id="ae-reading-progress">
@@ -637,11 +675,36 @@
       typeBtn.classList.toggle("ae-active", typePopover.classList.contains("ae-popover-visible"));
     });
 
-    highlightBtn.addEventListener("click", () => {
-      state.highlighterActive = !state.highlighterActive;
-      highlightBtn.classList.toggle("ae-active", state.highlighterActive);
-      if (state.highlighterActive) enableHighlighter();
-      else disableHighlighter();
+    highlightBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const hlPopover = document.getElementById("ae-highlight-popover");
+      if (hlPopover) hlPopover.classList.toggle("ae-popover-visible");
+      highlightBtn.classList.toggle("ae-active", hlPopover?.classList.contains("ae-popover-visible"));
+    });
+
+    // Highlight colour swatches
+    document.querySelectorAll(".ae-hl-swatch").forEach(swatch => {
+      swatch.addEventListener("click", () => {
+        document.querySelectorAll(".ae-hl-swatch").forEach(s => s.classList.remove("ae-hl-active"));
+        swatch.classList.add("ae-hl-active");
+        state.highlightColor = swatch.dataset.color || "yellow";
+        // Enable highlighter when a colour is picked
+        state.highlighterActive = true;
+        highlightBtn.classList.add("ae-active");
+        enableHighlighter();
+        document.getElementById("ae-highlight-popover")?.classList.remove("ae-popover-visible");
+      });
+    });
+
+    // Ruler colour swatches
+    document.querySelectorAll(".ae-ruler-swatch").forEach(swatch => {
+      swatch.addEventListener("click", () => {
+        document.querySelectorAll(".ae-ruler-swatch").forEach(s => s.classList.remove("ae-ruler-active"));
+        swatch.classList.add("ae-ruler-active");
+        const color = swatch.dataset.color || "yellow";
+        const ruler = document.getElementById("ae-ruler");
+        if (ruler) ruler.dataset.color = color;
+      });
     });
 
     annotationBtn.addEventListener("click", (e) => {
@@ -699,6 +762,11 @@
       if (!e.target.closest("#ae-type-popover") && !e.target.closest("#ae-type-btn")) {
         typePopover.classList.remove("ae-popover-visible");
         typeBtn.classList.remove("ae-active");
+      }
+      const hlPop = document.getElementById("ae-highlight-popover");
+      if (hlPop && !e.target.closest("#ae-highlight-popover") && !e.target.closest("#ae-highlight-btn")) {
+        hlPop.classList.remove("ae-popover-visible");
+        if (!state.highlighterActive) highlightBtn.classList.remove("ae-active");
       }
       if (!e.target.closest("#ae-ruler-popover") && !e.target.closest("#ae-ruler-btn")) {
         rulerPopover.classList.remove("ae-popover-visible");

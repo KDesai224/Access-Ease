@@ -30,6 +30,9 @@
   let pendingNavHref = null;
   let navGuardAttached = false;
 
+  // Shared transcript cache — fetched once per video, reused by quiz + frustration features
+  let _transcriptCache = { videoId: null, promise: null, segs: null };
+
   const BLUR_CSS = `
     .${BLUR_ROOT_CLASS} #secondary {
       filter: blur(10px) !important;
@@ -293,14 +296,17 @@
   }
 
   function applyBlurState() {
-    const active = youtubeFocusEnabled && isWatchPage() && isBlurred;
+    const active =
+      youtubeFocusEnabled && isWatchPage() && isBlurred;
     document.documentElement.classList.toggle(BLUR_ROOT_CLASS, active);
     const btn = document.getElementById(TOGGLE_ID);
     if (btn) {
       btn.classList.toggle("ae-yt-eye-visible", youtubeFocusEnabled && isWatchPage());
       btn.classList.toggle("ae-yt-eye-unblurred", !isBlurred);
       btn.innerHTML = isBlurred ? EYE_OPEN_SVG : EYE_OFF_SVG;
-      btn.title = isBlurred ? "Show sidebar (recommendations)" : "Blur sidebar for focus";
+      btn.title = isBlurred
+        ? "Show sidebar (recommendations)"
+        : "Blur sidebar for focus";
       btn.setAttribute("aria-label", btn.title);
       schedulePositionEye();
     }
@@ -451,11 +457,8 @@
   }
 
   function collectShortRecommendations(limit) {
-    const wasBlurred = document.documentElement.classList.contains(BLUR_ROOT_CLASS);
-    if (wasBlurred) document.documentElement.classList.remove(BLUR_ROOT_CLASS);
-  
     const nodes = document.querySelectorAll(
-      "#secondary ytd-compact-video-renderer, #secondary ytd-video-renderer, #related ytd-compact-video-renderer, ytd-compact-video-renderer, ytd-video-renderer"
+      "ytd-compact-video-renderer, ytd-video-renderer",
     );
     const out = [];
     const seen = new Set();
@@ -463,9 +466,16 @@
       const a = node.querySelector('a[href*="/watch?v="]');
       if (!a || !a.href) continue;
       let vid = "";
-      try { vid = new URL(a.href).searchParams.get("v") || ""; } catch { continue; }
+      try {
+        vid = new URL(a.href).searchParams.get("v") || "";
+      } catch {
+        continue;
+      }
       if (!vid || seen.has(vid)) continue;
-      const titleEl = node.querySelector("#video-title") || node.querySelector("a#video-title") || node.querySelector("span#video-title");
+      const titleEl =
+        node.querySelector("#video-title") ||
+        node.querySelector("a#video-title") ||
+        node.querySelector("span#video-title");
       const title = (titleEl?.textContent || "Suggested video").trim();
       const durEl = node.querySelector("ytd-thumbnail-overlay-time-status-renderer, .ytd-thumbnail-overlay-time-status-renderer");
       const durText = durEl?.textContent || "";
@@ -474,75 +484,188 @@
       out.push({ href: a.href, title, seconds });
     }
     out.sort((x, y) => x.seconds - y.seconds);
-  
-    if (wasBlurred) document.documentElement.classList.add(BLUR_ROOT_CLASS);
-  
     return out.slice(0, limit);
   }
+
+  // ─── NEW HELPER — converts "M:SS" or "H:MM:SS" timestamp text to seconds ───
+  function timeToSeconds(str) {
+    const parts = str.split(':').map(Number);
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return 0;
+  }
+
   async function fetchFrustrationTranscript(videoId) {
     function parseXml(xml) {
       const segs = [];
       const rx = /<text start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g;
       let m;
       while ((m = rx.exec(xml)) !== null) {
-        const t = m[2].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]+>/g,'').trim();
+        const t = m[2]
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/<[^>]+>/g, '')
+          .trim();
         if (t) segs.push({ s: parseFloat(m[1]), text: t });
       }
       return segs.length ? segs : null;
     }
-    // Strategy 1: ytInitialPlayerResponse (only if it matches this video)
-    try {
-      const resp = window.ytInitialPlayerResponse;
-      if (resp?.videoDetails?.videoId === videoId) {
-        const tracks = resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-        if (tracks?.length) {
-          const track = tracks.find(t => t.languageCode === 'en' && t.kind !== 'asr')
-                     || tracks.find(t => t.languageCode === 'en')
-                     || tracks[0];
-          if (track?.baseUrl) {
-            const jRes = await fetch(track.baseUrl + '&fmt=json3', { credentials: 'include' });
-            if (jRes.ok) {
-              const data = await jRes.json().catch(() => null);
-              if (data?.events) {
-                const segs = data.events.filter(e => e.segs)
-                  .map(e => ({ s: (e.tStartMs||0)/1000, text: e.segs.map(x=>x.utf8||'').join('').trim() }))
-                  .filter(s => s.text);
-                if (segs.length) return segs;
-              }
-            }
-            const xRes = await fetch(track.baseUrl, { credentials: 'include' });
-            if (xRes.ok) { const xml = await xRes.text(); const s = parseXml(xml); if (s) return s; }
-          }
-        }
-      }
-    } catch (e) { /* ignore */ }
-    // Strategy 2: Fetch fresh page
-    try {
-      const url = 'https://www.youtube.com/watch?v=' + videoId;
-      const html = await (await fetch(url, {
-        credentials: 'include', headers: { 'Accept-Language': 'en-US,en;q=0.9' }
-      })).text();
-      const urls = [];
-      const re = /"baseUrl":"(https:[^"]*timedtext[^"]*)"/g;
-      let m;
-      while ((m = re.exec(html)) !== null) urls.push(m[1].replace(/\\u0026/g,'&').replace(/\\/g,''));
-      if (urls.length) {
-        const enUrl = urls.find(u => u.includes('lang=en')) || urls[0];
-        const jRes = await fetch(enUrl + '&fmt=json3');
-        if (jRes.ok) {
-          const data = await jRes.json().catch(() => null);
-          if (data?.events) {
-            const segs = data.events.filter(e => e.segs)
-              .map(e => ({ s: (e.tStartMs||0)/1000, text: e.segs.map(x=>x.utf8||'').join('').trim() }))
+
+    async function tryTrackUrl(baseUrl) {
+      // json3 format
+      try {
+        const r = await fetch(baseUrl + '&fmt=json3', { credentials: 'include' });
+        if (r.ok) {
+          const d = await r.json().catch(() => null);
+          if (d?.events) {
+            const segs = d.events
+              .filter(e => e.segs)
+              .map(e => ({
+                s: (e.tStartMs || 0) / 1000,
+                text: e.segs.map(x => x.utf8 || '').join('').trim(),
+              }))
               .filter(s => s.text);
             if (segs.length) return segs;
           }
         }
-        const xRes = await fetch(enUrl);
-        if (xRes.ok) { const xml = await xRes.text(); const s = parseXml(xml); if (s) return s; }
+      } catch { }
+      // xml fallback
+      try {
+        const r = await fetch(baseUrl, { credentials: 'include' });
+        if (r.ok) {
+          const xml = await r.text();
+          const s = parseXml(xml);
+          if (s) return s;
+        }
+      } catch { }
+      return null;
+    }
+
+    function getCaptionTracks(resp) {
+      return resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+    }
+
+    function pickTrack(tracks) {
+      return tracks.find(t => t.languageCode === 'en' && t.kind !== 'asr')
+        || tracks.find(t => t.languageCode === 'en')
+        || tracks[0]
+        || null;
+    }
+
+    // Strategy 0: Read from transcript panel DOM if already open (most reliable)
+    try {
+      const container = document.querySelector(
+        'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]'
+      );
+      if (container) {
+        const nodes = container.querySelectorAll('ytd-transcript-segment-renderer');
+        if (nodes.length) {
+          const segs = [];
+          nodes.forEach(node => {
+            const timeEl = node.querySelector('[class*="timestamp"]');
+            const textEl = node.querySelector('[class*="text"]');
+            const s = timeEl ? timeToSeconds(timeEl.textContent.trim()) : 0;
+            const text = textEl?.textContent.trim();
+            if (text) segs.push({ s, text });
+          });
+          if (segs.length) return segs;
+        }
       }
-    } catch (e) { /* ignore */ }
+    } catch { }
+
+    // Strategy 1: ytInitialPlayerResponse — scan ALL known global player response vars
+    const candidateResps = [
+      window.ytInitialPlayerResponse,
+      window.ytplayer?.config?.args?.raw_player_response,
+      window.ytplayer?.config?.args?.player_response && (() => {
+        try { return JSON.parse(window.ytplayer.config.args.player_response); } catch { return null; }
+      })(),
+    ].filter(Boolean);
+
+    for (const resp of candidateResps) {
+      const respId = resp?.videoDetails?.videoId;
+      if (respId && respId !== videoId) continue; // stale data guard
+      const tracks = getCaptionTracks(resp);
+      if (tracks.length) {
+        const track = pickTrack(tracks);
+        if (track?.baseUrl) {
+          const segs = await tryTrackUrl(track.baseUrl);
+          if (segs) return segs;
+        }
+      }
+    }
+
+    // Strategy 2: ask the actual YT player element for its caption tracks
+    try {
+      const player = document.querySelector('#movie_player');
+      if (player) {
+        const pr = typeof player.getPlayerResponse === 'function' ? player.getPlayerResponse() : null;
+        if (pr) {
+          const tracks = getCaptionTracks(pr);
+          const track = pickTrack(tracks);
+          if (track?.baseUrl) {
+            const segs = await tryTrackUrl(track.baseUrl);
+            if (segs) return segs;
+          }
+        }
+      }
+    } catch { }
+
+    // Strategy 3: parse timedtext URLs from the page HTML (last resort)
+    try {
+      await new Promise(r => setTimeout(r, 800));
+      const url = 'https://www.youtube.com/watch?v=' + videoId;
+      const res = await fetch(url, { credentials: 'include', headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
+      if (res.ok) {
+        const html = await res.text();
+
+        const prMatch = html.match(/"playerResponse":\s*"({.+?})"\s*[,}]/) ||
+          html.match(/var ytInitialPlayerResponse\s*=\s*({.+?});\s*<\/script>/);
+        if (prMatch) {
+          try {
+            const pr = JSON.parse(prMatch[1].replace(/\\x([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+            const tracks = getCaptionTracks(pr);
+            const track = pickTrack(tracks);
+            if (track?.baseUrl) {
+              const segs = await tryTrackUrl(track.baseUrl);
+              if (segs) return segs;
+            }
+          } catch { }
+        }
+
+        const urls = [];
+        const re = /"baseUrl":"(https:[^"]*timedtext[^"]*)"/g;
+        let m2;
+        while ((m2 = re.exec(html)) !== null) {
+          urls.push(m2[1].replace(/\\u0026/g, '&').replace(/\\/g, ''));
+        }
+        if (urls.length) {
+          const enUrl = urls.find(u => u.includes('lang=en')) || urls[0];
+          const segs = await tryTrackUrl(enUrl);
+          if (segs) return segs;
+        }
+      }
+    } catch { }
+
     return null;
+  }
+
+  function getCachedTranscript(videoId) {
+    if (_transcriptCache.videoId === videoId && _transcriptCache.promise) {
+      return _transcriptCache.promise;
+    }
+    _transcriptCache.videoId = videoId;
+    _transcriptCache.segs = null;
+    _transcriptCache.promise = fetchFrustrationTranscript(videoId).then(segs => {
+      _transcriptCache.segs = segs;
+      return segs;
+    });
+    return _transcriptCache.promise;
+  }
+
+  function resetTranscriptCache() {
+    _transcriptCache = { videoId: null, promise: null, segs: null };
   }
 
   async function fetchSegmentSummary(apiKey, videoTitle, startS, endS, transcriptSegs) {
@@ -605,8 +728,11 @@
     const recHtml =
       recs.length > 0
         ? `<ul class="ae-yt-rec-list">${recs
-            .map((r) => `<li><a href="${r.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${(r.title || "Video").replace(/</g, "&lt;")}</a></li>`)
-            .join("")}</ul>`
+          .map(
+            (r) =>
+              `<li><a href="${r.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${(r.title || "Video").replace(/</g, "&lt;")}</a></li>`,
+          )
+          .join("")}</ul>`
         : "<p>No shorter suggestions found in the sidebar — a quick walk might help reset focus.</p>";
     const sumHtml = summaryText
       ? `<div class="ae-yt-summary-note"><span class="ae-yt-summary-icon">💬</span>${summaryText.replace(/</g, "&lt;")}</div>`
@@ -617,7 +743,7 @@
           <h3 id="ae-fr-title">That loop felt rough</h3>
           <button type="button" class="ae-yt-close-btn" data-ae="dismiss" aria-label="Dismiss">✕</button>
         </div>
-        <p>Rewinding the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused — try a shorter take on the idea, or read the gist below.</p>
+        <p>Rewinding or pausing the same stretch a few times usually means your brain wants clarity, not that you have failed. The video is paused — try a shorter take on the idea, or read the gist below.</p>
         <p style="font-weight:600;margin-bottom:6px">Shorter videos on similar ideas</p>
         ${recHtml}
         <p style="font-weight:600;margin:14px 0 6px">Quick summary</p>
@@ -628,37 +754,88 @@
       </div>
     `;
     modal.hidden = false;
-    modal.querySelector('[data-ae="ok"]').addEventListener("click", () => { modal.hidden = true; });
-    modal.querySelector('[data-ae="dismiss"]').addEventListener("click", () => { modal.hidden = true; });
-    modal.addEventListener("click", (e) => { if (e.target === modal) modal.hidden = true; });
+    modal.querySelector('[data-ae="ok"]').addEventListener("click", () => {
+      modal.hidden = true;
+    });
+    modal.querySelector('[data-ae="dismiss"]').addEventListener("click", () => {
+      modal.hidden = true;
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
   }
 
   async function onFrustrationTrigger(bucketStart) {
     const p = findPlayer();
     p?.pauseVideo?.();
     const { videoId } = getPlayerState();
-    const title = (p?.getVideoData?.() && p.getVideoData().title) || document.title.replace(" - YouTube", "");
+    const title =
+      (p?.getVideoData?.() && p.getVideoData().title) || document.title.replace(" - YouTube", "");
   
-    // Wait for YouTube to render sidebar videos into the DOM
-    await new Promise(r => setTimeout(r, 800));
-  
-    const recs = collectShortRecommendations(5).filter((r) => {
+    // Build sidebar recs as fallback (may be empty if sidebar is blurred)
+    const sidebarRecs = collectShortRecommendations(5).filter((r) => {
       try {
         const u = new URL(r.href);
         return u.searchParams.get("v") !== videoId;
-      } catch { return true; }
+      } catch {
+        return true;
+      }
     }).slice(0, 3);
-
+  
+    // Search YouTube for shorter, topic-relevant videos
+    let recs = sidebarRecs;
+    try {
+      const searchQuery = encodeURIComponent(title + ' explained');
+      const searchUrl = `https://www.youtube.com/results?search_query=${searchQuery}&sp=EgQQARgB`; // sp = short videos filter
+      const res = await fetch(searchUrl, { credentials: 'include', headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
+      if (res.ok) {
+        const html = await res.text();
+        // Extract ytInitialData from page
+        const match = html.match(/var ytInitialData\s*=\s*(\{.+?\});\s*<\/script>/s) ||
+                      html.match(/ytInitialData\s*=\s*(\{.+?\});\s*(?:var|<\/script>)/s);
+        if (match) {
+          const data = JSON.parse(match[1]);
+          const contents =
+            data?.contents?.twoColumnSearchResultsRenderer?.primaryContents
+                ?.sectionListRenderer?.contents?.[0]
+                ?.itemSectionRenderer?.contents || [];
+          const searchRecs = [];
+          for (const item of contents) {
+            const v = item?.videoRenderer;
+            if (!v || !v.videoId || v.videoId === videoId) continue;
+            const itemTitle = v.title?.runs?.[0]?.text || 'Related video';
+            const durText = v.lengthText?.simpleText || '';
+            const seconds = parseDurationSeconds(durText);
+            // Only include videos under 15 minutes
+            if (seconds > 900) continue;
+            searchRecs.push({
+              href: `https://www.youtube.com/watch?v=${v.videoId}`,
+              title: itemTitle,
+              seconds,
+            });
+            if (searchRecs.length >= 3) break;
+          }
+          if (searchRecs.length > 0) recs = searchRecs;
+        }
+      }
+    } catch { /* fall back to sidebar recs */ }
+  
     let summaryText = "";
     try {
       const { claudeApiKey } = await chrome.storage.local.get(["claudeApiKey"]);
       if (claudeApiKey && String(claudeApiKey).length > 10) {
-        const transcriptSegs = await fetchFrustrationTranscript(videoId);
+        const transcriptSegs = await getCachedTranscript(videoId);
         summaryText = await fetchSegmentSummary(
-          String(claudeApiKey), title, bucketStart, bucketStart + FR_SEGMENT_SEC, transcriptSegs,
+          String(claudeApiKey),
+          title,
+          bucketStart,
+          bucketStart + FR_SEGMENT_SEC,
+          transcriptSegs,
         );
       }
-    } catch { /* optional */ }
+    } catch {
+      /* optional */
+    }
     if (!summaryText?.trim()) summaryText = FRUSTRATION_FALLBACK_SUMMARY;
     showFrustrationModal(bucketStart, recs, summaryText);
   }
@@ -713,7 +890,9 @@
           const st = p.getPlayerState();
           paused = st !== YT_PLAYING;
           ended = st === 0;
-        } catch { paused = true; }
+        } catch {
+          paused = true;
+        }
       }
 
       if (firstTick) {
@@ -757,24 +936,33 @@
   }
 
   function reconnectObserver() {
-    if (observer) { observer.disconnect(); observer = null; }
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
     const secondary = document.querySelector("#secondary");
     const related = document.querySelector("#related");
     if (!secondary && !related) return;
+
     const callback = (mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (!(node instanceof Element)) continue;
           if (!node.closest("#secondary, #related")) continue;
           clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => { applyBlurState(); schedulePositionEye(); }, 300);
+          debounceTimer = setTimeout(() => {
+            applyBlurState();
+            schedulePositionEye();
+          }, 300);
           return;
         }
       }
     };
+
     observer = new MutationObserver(callback);
     if (secondary) observer.observe(secondary, { childList: true, subtree: true });
-    if (related && related !== secondary) observer.observe(related, { childList: true, subtree: true });
+    if (related && related !== secondary)
+      observer.observe(related, { childList: true, subtree: true });
   }
 
   async function setupForPage() {
@@ -794,6 +982,7 @@
       stopIdleWatcher();
       return;
     }
+
     injectStyles();
     isBlurred = true;
     ensureToggle();
@@ -818,6 +1007,7 @@
     if (navModal) navModal.hidden = true;
     reconnectObserver();
     resetFrustrationState();
+    resetTranscriptCache();
     void setupForPage();
   });
 
@@ -853,8 +1043,8 @@
       playing = !html5.paused && !html5.ended;
     }
     if (!playing) return;
-    try { p?.pauseVideo?.(); } catch {}
-    try { html5?.pause?.(); } catch {}
+    try { p?.pauseVideo?.(); } catch { }
+    try { html5?.pause?.(); } catch { }
     let modal = document.getElementById(IDLE_MODAL_ID);
     if (!modal) {
       modal = document.createElement("div");
@@ -868,11 +1058,13 @@
             <button type="button" class="ae-yt-btn ae-yt-btn-primary" data-ae="resume">Continue watching</button>
           </div>
         </div>`;
-      modal.querySelector('[data-ae="break"]').addEventListener("click", () => { modal.hidden = true; });
+      modal.querySelector('[data-ae="break"]').addEventListener("click", () => {
+        modal.hidden = true;
+      });
       modal.querySelector('[data-ae="resume"]').addEventListener("click", () => {
         modal.hidden = true;
-        try { findPlayer()?.playVideo?.(); } catch {}
-        try { findMainVideoForIdle()?.play?.(); } catch {}
+        try { findPlayer()?.playVideo?.(); } catch { }
+        try { findMainVideoForIdle()?.play?.(); } catch { }
         resetIdleTimer();
       });
       document.body.appendChild(modal);
@@ -884,7 +1076,9 @@
     clearTimeout(idleTimer);
     idleTimer = null;
     if (idleListenersOn) {
-      IDLE_EVENTS.forEach((ev) => document.removeEventListener(ev, resetIdleTimer, { passive: true }));
+      IDLE_EVENTS.forEach((ev) =>
+        document.removeEventListener(ev, resetIdleTimer, { passive: true }),
+      );
       idleListenersOn = false;
     }
     const modal = document.getElementById(IDLE_MODAL_ID);
@@ -894,10 +1088,534 @@
   function startIdleWatcher() {
     if (!idleListenersOn) {
       idleListenersOn = true;
-      IDLE_EVENTS.forEach((ev) => document.addEventListener(ev, resetIdleTimer, { passive: true }));
+      IDLE_EVENTS.forEach((ev) =>
+        document.addEventListener(ev, resetIdleTimer, { passive: true }),
+      );
     }
     resetIdleTimer();
   }
 
+  // ─────────────────────────────────────────────────────────────
+  //  POP QUIZ — pause at 60s and ask an AI-generated question
+  // ─────────────────────────────────────────────────────────────
+
+  const QUIZ_TRIGGER_SEC = 60;
+
+  if (!document.getElementById('ae-quiz-style')) {
+    const style = document.createElement('style');
+    style.id = 'ae-quiz-style';
+    style.textContent = `
+      @keyframes ae-slide-up {
+        from { opacity: 0; transform: translateY(24px) scale(0.97); }
+        to   { opacity: 1; transform: translateY(0)    scale(1); }
+      }
+      @keyframes ae-loading-bar {
+        0%   { left: -45%; }
+        100% { left: 110%; }
+      }
+      @keyframes ae-shake {
+        0%,100% { transform: translateX(0); }
+        20%     { transform: translateX(-6px); }
+        60%     { transform: translateX(6px); }
+      }
+      @keyframes ae-pop {
+        0%   { transform: scale(1); }
+        50%  { transform: scale(1.06); }
+        100% { transform: scale(1); }
+      }
+      #ae-quiz-overlay {
+        position: absolute !important;
+        inset: 0 !important;
+        z-index: 2147483647 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: rgba(8, 12, 24, 0.88) !important;
+        backdrop-filter: blur(12px) !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+      }
+      #ae-quiz-card {
+        background: linear-gradient(160deg, #0f1f3d 0%, #0d1b35 100%);
+        border: 1px solid rgba(96, 165, 250, 0.3);
+        border-radius: 20px;
+        box-shadow: 0 32px 64px rgba(0,0,0,0.6), 0 0 0 1px rgba(96,165,250,0.08) inset;
+        width: min(580px, calc(100vw - 32px));
+        padding: 32px;
+        animation: ae-slide-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+        color: #e2eaf7;
+      }
+      #ae-quiz-card .ae-quiz-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(96,165,250,0.12);
+        border: 1px solid rgba(96,165,250,0.25);
+        border-radius: 99px;
+        padding: 4px 12px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #93c5fd;
+        margin-bottom: 20px;
+      }
+      #ae-quiz-card h2 {
+        font-size: 1.3rem;
+        font-weight: 700;
+        line-height: 1.4;
+        margin: 0 0 24px;
+        color: #f0f6ff;
+      }
+      #ae-quiz-card .ae-quiz-options {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 20px;
+      }
+      #ae-quiz-card .ae-quiz-opt {
+        background: rgba(255,255,255,0.04);
+        border: 1.5px solid rgba(255,255,255,0.1);
+        border-radius: 12px;
+        color: #cbd5e1;
+        cursor: pointer;
+        font-size: 0.975rem;
+        font-weight: 500;
+        padding: 14px 18px;
+        text-align: left;
+        transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      #ae-quiz-card .ae-quiz-opt:hover {
+        background: rgba(96,165,250,0.1);
+        border-color: rgba(96,165,250,0.4);
+        color: #e2eaf7;
+        transform: translateX(3px);
+      }
+      #ae-quiz-card .ae-quiz-opt .ae-opt-letter {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.12);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #94a3b8;
+        flex-shrink: 0;
+        transition: inherit;
+      }
+      #ae-quiz-card .ae-quiz-opt.ae-correct {
+        background: rgba(34,197,94,0.15) !important;
+        border-color: rgba(34,197,94,0.5) !important;
+        color: #bbf7d0 !important;
+        animation: ae-pop 0.3s ease;
+      }
+      #ae-quiz-card .ae-quiz-opt.ae-correct .ae-opt-letter {
+        background: rgba(34,197,94,0.3);
+        border-color: rgba(34,197,94,0.5);
+        color: #86efac;
+      }
+      #ae-quiz-card .ae-quiz-opt.ae-wrong {
+        background: rgba(239,68,68,0.12) !important;
+        border-color: rgba(239,68,68,0.4) !important;
+        color: #fca5a5 !important;
+        animation: ae-shake 0.4s ease;
+      }
+      #ae-quiz-card .ae-quiz-opt.ae-wrong .ae-opt-letter {
+        background: rgba(239,68,68,0.25);
+        border-color: rgba(239,68,68,0.4);
+        color: #f87171;
+      }
+      #ae-quiz-card .ae-quiz-opt:disabled {
+        cursor: default;
+        transform: none !important;
+      }
+      #ae-quiz-card .ae-quiz-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.8rem;
+        color: #475569;
+        margin-top: 4px;
+      }
+      #ae-quiz-card .ae-quiz-skip {
+        background: none;
+        border: none;
+        color: #475569;
+        cursor: pointer;
+        font-size: 0.8rem;
+        padding: 0;
+        transition: color 0.15s;
+      }
+      #ae-quiz-card .ae-quiz-skip:hover { color: #94a3b8; }
+      #ae-quiz-card .ae-loading-bar-track {
+        width: 100%;
+        height: 4px;
+        background: rgba(255,255,255,0.06);
+        border-radius: 99px;
+        overflow: hidden;
+        position: relative;
+        margin-top: 24px;
+      }
+      #ae-quiz-card .ae-loading-bar-fill {
+        height: 100%;
+        width: 45%;
+        background: linear-gradient(90deg, #3b82f6, #60a5fa);
+        border-radius: 99px;
+        position: absolute;
+        animation: ae-loading-bar 1.4s infinite ease-in-out;
+      }
+      #ae-quiz-card .ae-quiz-feedback {
+        border-radius: 10px;
+        padding: 12px 16px;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        margin-bottom: 16px;
+        display: none;
+      }
+      #ae-quiz-card .ae-quiz-feedback.ae-fb-correct {
+        background: rgba(34,197,94,0.1);
+        border: 1px solid rgba(34,197,94,0.3);
+        color: #bbf7d0;
+        display: block;
+      }
+      #ae-quiz-card .ae-quiz-feedback.ae-fb-wrong {
+        background: rgba(239,68,68,0.08);
+        border: 1px solid rgba(239,68,68,0.25);
+        color: #fca5a5;
+        display: block;
+      }
+      #ae-quiz-card .ae-continue-btn {
+        width: 100%;
+        background: linear-gradient(135deg, #3b82f6, #2563eb);
+        border: none;
+        border-radius: 12px;
+        color: white;
+        cursor: pointer;
+        font-size: 1rem;
+        font-weight: 600;
+        padding: 14px;
+        transition: opacity 0.15s, transform 0.1s;
+        display: none;
+      }
+      #ae-quiz-card .ae-continue-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+      #ae-quiz-card .ae-continue-btn.ae-visible { display: block; }
+      #ae-quiz-card .ae-rewind-btn {
+        width: 100%;
+        background: rgba(251,191,36,0.1);
+        border: 1.5px solid rgba(251,191,36,0.35);
+        border-radius: 12px;
+        color: #fde68a;
+        cursor: pointer;
+        font-size: 0.95rem;
+        font-weight: 600;
+        padding: 13px;
+        transition: background 0.15s, transform 0.1s;
+        display: none;
+        margin-bottom: 10px;
+      }
+      #ae-quiz-card .ae-rewind-btn:hover { background: rgba(251,191,36,0.18); transform: translateY(-1px); }
+      #ae-quiz-card .ae-rewind-btn.ae-visible { display: block; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let quizTriggered = false;
+  let quizTranscriptData = [];
+  let quizVideoElement = null;
+
+  async function quizGenerateAIQuestion(transcriptLines, videoTitle, apiKey) {
+    const transcriptSnippet = transcriptLines.slice(0, 40).join(' ').slice(0, 2000);
+    const prompt = `You are a helpful tutor. A student just watched the first minute of a YouTube video titled "${videoTitle}".
+
+Here is the transcript of what they watched:
+"${transcriptSnippet}"
+
+Generate a single multiple-choice comprehension question about the actual content of this video. The question must be specific to what was said — not generic. Do NOT ask whether they were paying attention.
+
+Respond ONLY with valid JSON, no markdown, no extra text:
+{"question":"...","options":["A. ...","B. ...","C. ...","D. ..."],"answer":"A. ...","explanation":"One sentence explaining why that answer is correct."}`;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5',
+        max_tokens: 400,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    if (!res.ok) throw new Error(`API ${res.status}`);
+    const data = await res.json();
+    const text = data.content?.[0]?.text?.trim() || '';
+    const clean = text.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+    if (!parsed.question || !parsed.options || !parsed.answer) throw new Error('bad shape');
+    return parsed;
+  }
+
+  function quizGenerateFromTranscript(transcriptLines, videoTitle) {
+    const text = transcriptLines.slice(0, 30).join(' ');
+    const sentences = text.match(/[^.!?]+[.!?]+/g) || [];
+    const goodSentences = sentences.filter(s => {
+      const t = s.trim();
+      return t.length > 50 && t.length < 220 && /[a-zA-Z]{4,}/.test(t);
+    });
+  
+    if (goodSentences.length < 2) return null;
+  
+    const source = goodSentences[Math.floor(goodSentences.length * 0.25)].trim();
+  
+    const candidates = source.split(/\s+/)
+      .map(w => w.replace(/[^a-zA-Z'-]/g, ''))
+      .filter(w => w.length > 5 && !/^(which|their|there|these|those|would|could|should|about|after|before|being|having|because|through|however|therefore|although)$/i.test(w));
+  
+    if (candidates.length === 0) return null;
+  
+    const answerWord = candidates[Math.floor(candidates.length / 2)];
+  
+    const allWords = text.split(/\s+/)
+      .map(w => w.replace(/[^a-zA-Z'-]/g, ''))
+      .filter(w => w.length > 5 && w.toLowerCase() !== answerWord.toLowerCase()
+        && !/^(which|their|there|these|those|would|could|should|about|after|before|being|having|because|through|however|therefore|although)$/i.test(w));
+  
+    const distractors = [...new Set(allWords)].sort(() => Math.random() - 0.5).slice(0, 3);
+    if (distractors.length < 3) return null;
+  
+    const allOptions = [answerWord, ...distractors].sort(() => Math.random() - 0.5);
+    const letters = ['A', 'B', 'C', 'D'];
+    const labelledOptions = allOptions.map((w, i) => `${letters[i]}. ${w}`);
+    const answerLabel = labelledOptions[allOptions.indexOf(answerWord)];
+  
+    // Convert the sentence into a fill-in-the-blank question by hiding the answer word
+    const blanked = source.replace(new RegExp(`\\b${answerWord}\\b`, 'i'), '______');
+  
+    return {
+      question: `Fill in the blank from what was covered in the video:\n\n"${blanked}"`,
+      options: labelledOptions,
+      answer: answerLabel,
+      explanation: `"${answerWord}" was the term used in that part of the video.`,
+    };
+  }
+
+  function quizFallbackQuestion() {
+    return {
+      question: "No transcript was available for this video. What do you think this video is about based on the title?",
+      options: [
+        "A. I have a clear idea from the title",
+        "B. I'm not sure yet",
+        "C. The title is misleading",
+        "D. I'd need to watch more to know"
+      ],
+      answer: "A. I have a clear idea from the title",
+      explanation: "Thinking about what you expect before watching helps with retention.",
+      isFallback: true,
+    };
+  }
+
+  function quizRenderLoading() {
+    document.getElementById('ae-quiz-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'ae-quiz-overlay';
+    const card = document.createElement('div');
+    card.id = 'ae-quiz-card';
+    const badge = document.createElement('div');
+    badge.className = 'ae-quiz-badge';
+    badge.innerHTML = '🎬 Video Quiz';
+    const h2 = document.createElement('h2');
+    h2.textContent = 'Generating a question about this video…';
+    const sub = document.createElement('p');
+    sub.style.cssText = 'color:#64748b;font-size:0.875rem;margin:0;';
+    sub.textContent = 'Reading the transcript to ask you something relevant.';
+    const track = document.createElement('div');
+    track.className = 'ae-loading-bar-track';
+    const fill = document.createElement('div');
+    fill.className = 'ae-loading-bar-fill';
+    track.appendChild(fill);
+    card.append(badge, h2, sub, track);
+    overlay.appendChild(card);
+    (document.getElementById('movie_player') || document.body).appendChild(overlay);
+  }
+
+  function quizRenderQuestion(quizData) {
+    document.getElementById('ae-quiz-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'ae-quiz-overlay';
+    const card = document.createElement('div');
+    card.id = 'ae-quiz-card';
+    const badge = document.createElement('div');
+    badge.className = 'ae-quiz-badge';
+    badge.innerHTML = '🎬 Video Quiz';
+    const h2 = document.createElement('h2');
+    h2.textContent = quizData.question;
+    const feedback = document.createElement('div');
+    feedback.className = 'ae-quiz-feedback';
+    const optionsDiv = document.createElement('div');
+    optionsDiv.className = 'ae-quiz-options';
+    const continueBtn = document.createElement('button');
+    continueBtn.className = 'ae-continue-btn';
+    continueBtn.textContent = 'Continue watching →';
+    const rewindBtn = document.createElement('button');
+    rewindBtn.className = 'ae-rewind-btn';
+    rewindBtn.textContent = '↩ Go back to that section';
+    const footer = document.createElement('div');
+    footer.className = 'ae-quiz-footer';
+    const footerNote = document.createElement('span');
+    footerNote.textContent = 'Video paused while you answer';
+    const skipBtn = document.createElement('button');
+    skipBtn.className = 'ae-quiz-skip';
+    skipBtn.textContent = 'Skip →';
+    footer.append(footerNote, skipBtn);
+    const letters = ['A', 'B', 'C', 'D'];
+    let answered = false;
+
+    const suppressInterval = setInterval(() => {
+      const fr = document.getElementById(MODAL_FRUSTRATION_ID);
+      const idle = document.getElementById(IDLE_MODAL_ID);
+      if (fr) fr.hidden = true;
+      if (idle) idle.hidden = true;
+    }, 500);
+
+    function closeQuiz() {
+      clearInterval(suppressInterval);
+      overlay.remove();
+      quizVideoElement?.play();
+    }
+
+    quizData.options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'ae-quiz-opt';
+      const letter = document.createElement('span');
+      letter.className = 'ae-opt-letter';
+      letter.textContent = letters[i];
+      const label = document.createElement('span');
+      label.textContent = opt.replace(/^[A-D]\.\s*/, '');
+      btn.append(letter, label);
+      btn.onclick = () => {
+        if (answered) return;
+        answered = true;
+        optionsDiv.querySelectorAll('.ae-quiz-opt').forEach(b => b.disabled = true);
+        const isCorrect = quizData.isFallback
+          ? opt === quizData.options[0]
+          : opt === quizData.answer || opt.replace(/^[A-D]\.\s*/, '') === quizData.answer.replace(/^[A-D]\.\s*/, '');
+        if (isCorrect) {
+          btn.classList.add('ae-correct');
+          feedback.className = 'ae-quiz-feedback ae-fb-correct';
+          feedback.textContent = `✓ ${quizData.explanation || 'Correct! Great focus.'}`;
+        } else {
+          btn.classList.add('ae-wrong');
+          optionsDiv.querySelectorAll('.ae-quiz-opt').forEach((b, j) => {
+            const correctOpt = quizData.answer.replace(/^[A-D]\.\s*/, '');
+            const thisOpt = quizData.options[j].replace(/^[A-D]\.\s*/, '');
+            if (thisOpt === correctOpt) b.classList.add('ae-correct');
+          });
+          feedback.className = 'ae-quiz-feedback ae-fb-wrong';
+          feedback.textContent = `✗ ${quizData.explanation || `The answer was: ${quizData.answer}`}`;
+          rewindBtn.classList.add('ae-visible');
+        }
+        continueBtn.classList.add('ae-visible');
+      };
+      optionsDiv.appendChild(btn);
+    });
+
+    continueBtn.onclick = closeQuiz;
+    rewindBtn.onclick = () => {
+      clearInterval(suppressInterval);
+      overlay.remove();
+      const rewindTo = Math.max(0, QUIZ_TRIGGER_SEC - 30);
+      try { findPlayer()?.seekTo(rewindTo, true); } catch { }
+      try { if (quizVideoElement) quizVideoElement.currentTime = rewindTo; } catch { }
+      quizVideoElement?.play();
+      quizTriggered = false;
+    };
+    skipBtn.onclick = closeQuiz;
+
+    card.append(badge, h2, optionsDiv, feedback, rewindBtn, continueBtn, footer);
+    overlay.appendChild(card);
+    (document.getElementById('movie_player') || document.body).appendChild(overlay);
+  }
+
+  async function triggerPopQuiz() {
+    quizVideoElement?.pause();
+    quizRenderLoading();
+
+    const videoId = getVideoIdFromUrl();
+    const p = findPlayer();
+    const videoTitle = (p?.getVideoData?.()?.title) || document.title.replace(' - YouTube', '');
+
+    try {
+      const segs = await getCachedTranscript(videoId);
+      quizTranscriptData = segs ? segs.map(s => s.text) : [];
+      console.log('Access-Ease quiz: transcript segments available:', quizTranscriptData.length);
+    } catch (e) {
+      console.warn('Access-Ease quiz: transcript error', e);
+      quizTranscriptData = [];
+    }
+
+    let quizData;
+
+    try {
+      const { claudeApiKey } = await chrome.storage.local.get(['claudeApiKey']);
+      if (claudeApiKey && String(claudeApiKey).length > 10 && quizTranscriptData.length > 0) {
+        quizData = await quizGenerateAIQuestion(quizTranscriptData, videoTitle, String(claudeApiKey));
+      }
+    } catch (e) {
+      console.warn('Access-Ease quiz: AI generation failed', e);
+    }
+
+    if (!quizData && quizTranscriptData.length > 0) {
+      quizData = quizGenerateFromTranscript(quizTranscriptData, videoTitle);
+    }
+
+    quizRenderQuestion(quizData || quizFallbackQuestion());
+  }
+
+  async function initQuiz() {
+    try {
+      quizVideoElement = await new Promise((resolve, reject) => {
+        const el = document.querySelector('video');
+        if (el) return resolve(el);
+        const obs = new MutationObserver(() => {
+          const v = document.querySelector('video');
+          if (v) { obs.disconnect(); resolve(v); }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+        setTimeout(() => { obs.disconnect(); reject(); }, 10000);
+      });
+
+      quizVideoElement.addEventListener('timeupdate', async () => {
+        const t = quizVideoElement.currentTime;
+        if (t >= QUIZ_TRIGGER_SEC && t < QUIZ_TRIGGER_SEC + 1 && !quizTriggered) {
+          quizTriggered = true;
+          await triggerPopQuiz();
+        }
+      });
+
+      quizVideoElement.addEventListener('emptied', () => {
+        quizTriggered = false;
+        quizTranscriptData = [];
+        document.getElementById('ae-quiz-overlay')?.remove();
+      });
+    } catch { /* no video found */ }
+  }
+
+  window.addEventListener('yt-navigate-finish', () => {
+    quizTriggered = false;
+    quizTranscriptData = [];
+    quizVideoElement = null;
+    document.getElementById('ae-quiz-overlay')?.remove();
+    if (isWatchPage()) setTimeout(initQuiz, 1500);
+  });
+
   void setupForPage();
+  if (isWatchPage()) setTimeout(initQuiz, 2000);
 })();
